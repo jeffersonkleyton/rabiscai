@@ -1,5 +1,7 @@
-// Blocos aceitos num documento. Habilitar um tipo novo (como um rabisco) é uma linha aqui,
-// a especificação dele no editor (src/EditorDocumento.tsx) e as props novas em PROPS_BLOCO.
+import { ESPESSURAS, LIMITES_TRACO, TINTAS, type TracoData } from './tipos.ts';
+
+// Blocos aceitos num documento. Habilitar um tipo novo é uma linha aqui, a especificação dele no
+// editor (src/esquemaDocumento.ts) e as props novas em PROPS_BLOCO ou num esquema próprio em servidor/dados.ts.
 export const BLOCOS = {
   paragraph: 'texto',
   heading: 'texto',
@@ -12,6 +14,7 @@ export const BLOCOS = {
   divider: 'nenhum',
   table: 'tabela',
   image: 'nenhum',
+  rabisco: 'nenhum',
 } as const satisfies Record<string, 'texto' | 'tabela' | 'nenhum'>;
 export type TipoBloco = keyof typeof BLOCOS;
 export const TIPOS_BLOCO = Object.keys(BLOCOS) as TipoBloco[];
@@ -30,6 +33,34 @@ export const PROPS_BLOCO = {
 export type Prop = keyof typeof PROPS_BLOCO;
 
 export const LIMITES_BLOCOS = { profundidade: 8, blocos: 4000, trechos: 40000, celulas: 2500, texto: 32000 };
+
+/** O rabisco desenha num espaço de 720 de largura, esticado até a largura da página. A altura vem da borda de baixo. */
+export const RABISCO = { largura: 720, altura: { min: 120, max: 800, padrao: 240 }, tracos: 1000, pontos: 40000 } as const;
+const CAMPOS_TRACO = new Set(['cor', 'espessura', 'marca', 'pontos']);
+const entre = (v: unknown, max: number) => typeof v === 'number' && v >= 0 && v <= max;
+
+/** Os traços guardados num rabisco (JSON em texto), já conferidos. Devolve o motivo quando recusa. */
+export function lerRabisco(json: string): TracoData[] | string {
+  let lista: unknown;
+  try { lista = JSON.parse(json); } catch { return 'rabisco ilegível'; }
+  if (!Array.isArray(lista)) return 'rabisco ilegível';
+  if (lista.length > RABISCO.tracos) return `até ${RABISCO.tracos} traços por rabisco`;
+  let total = 0;
+  for (const t of lista as Record<string, unknown>[]) {
+    if (!t || typeof t !== 'object' || Object.keys(t).some((k) => !CAMPOS_TRACO.has(k)) ||
+        !Object.hasOwn(TINTAS, t.cor as string) || !Object.hasOwn(ESPESSURAS, t.espessura as string) ||
+        (t.marca !== undefined && t.marca !== true) || !Array.isArray(t.pontos) || !t.pontos.length) return 'traço de rabisco fora do formato';
+    if (t.pontos.length > LIMITES_TRACO.pontos) return `até ${LIMITES_TRACO.pontos} pontos por traço`;
+    total += t.pontos.length;
+    if (total > RABISCO.pontos) return `até ${RABISCO.pontos} pontos por rabisco`;
+    for (const p of t.pontos) {
+      if (!Array.isArray(p) || p.length !== 3 || !entre(p[0], RABISCO.largura) || !entre(p[1], RABISCO.altura.max) || !entre(p[2], 1)) {
+        return 'ponto de rabisco fora da área';
+      }
+    }
+  }
+  return lista as TracoData[];
+}
 
 export const linkSeguro = (url: string) => url.length <= 2048 && /^(?:https?:\/\/|mailto:)[^\s<>"`\\]+$/i.test(url);
 /** Vazio enquanto a pessoa ainda não escolheu a imagem. */

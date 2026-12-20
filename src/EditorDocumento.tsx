@@ -2,15 +2,16 @@ import { useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState,
 import { BlockNoteView } from '@blocknote/ariakit';
 import '@blocknote/ariakit/style.css';
 import './documento.css';
-import type { PartialBlock } from '@blocknote/core';
+import { insertOrUpdateBlockForSlashMenu, type PartialBlock } from '@blocknote/core';
 import { pt } from '@blocknote/core/locales';
 import { SuggestionMenuController, getDefaultReactSlashMenuItems, useCreateBlockNote, type DefaultReactSuggestionItem } from '@blocknote/react';
-import { Cloud, FileText, Printer } from 'lucide-react';
+import { Cloud, FileText, PenLine, Printer } from 'lucide-react';
 import { api } from './api';
-import { linkSeguro, sanear } from './blocos';
+import { RABISCO, lerRabisco, linkSeguro, sanear } from './blocos';
+import { rabiscoEmPng } from './caneta/png';
+import { esquemaEditor } from './caneta/RabiscoBloco';
 import { Downloads, baixar } from './Downloads';
 import type { ControleEditor } from './Editor';
-import { esquemaDocumento } from './esquemaDocumento';
 import { CLIENTE, assinar } from './eventos';
 import { IconeDesfazer, IconeRefazer } from './Icones';
 import type { Arquivos } from './arquivos';
@@ -51,6 +52,7 @@ const COMANDOS: Record<string, { title: string; subtext: string; group: string; 
   image: { title: 'Imagem', subtext: 'Do computador ou de um link', group: 'Inserir', aliases: ['imagem', 'foto', 'figura', 'img'] },
   code_block: { title: 'Código', subtext: 'Bloco de código', group: 'Inserir', aliases: ['codigo', 'code', 'programa'] },
   divider: { title: 'Divisor', subtext: 'Linha entre seções', group: 'Inserir', aliases: ['divisor', 'linha', 'separador', 'hr'] },
+  rabisco: { title: 'Rabisco', subtext: 'Espaço para desenhar à mão', group: 'Inserir', aliases: ['desenho', 'rabiscar', 'caneta', 'esboço', 'esboco'] },
 };
 const ORDEM = Object.keys(COMANDOS);
 
@@ -65,6 +67,13 @@ const dicionario = {
     embed: { ...pt.file_panel.embed, title: 'Link', embed_button: { ...pt.file_panel.embed.embed_button, image: 'Usar imagem' },
       url_placeholder: 'Cole o link da imagem (https)' },
   },
+};
+
+// No Markdown baixado, o rabisco vai como imagem PNG embutida.
+const rabiscoComoImagem = (b: Bloco) => {
+  const tracos = lerRabisco(String(b.props?.tracos ?? '[]'));
+  const altura = Number(b.props?.altura) || RABISCO.altura.padrao;
+  return typeof tracos === 'string' ? '' : '![Rabisco](' + rabiscoEmPng(tracos, altura) + ')';
 };
 
 const LADO = 1600;
@@ -111,8 +120,8 @@ export function EditorDocumento({ quadro, ref, arquivos, driveDisponivel, resumo
   useImperativeHandle(ref, () => ({ salvar }), [salvar]);
 
   const editor = useCreateBlockNote({
-    schema: esquemaDocumento,
-    initialContent: quadro.blocos?.length ? quadro.blocos as PartialBlock<typeof esquemaDocumento.blockSchema>[] : undefined,
+    schema: esquemaEditor,
+    initialContent: quadro.blocos?.length ? quadro.blocos as PartialBlock<typeof esquemaEditor.blockSchema>[] : undefined,
     dictionary: dicionario,
     links: { isValidLink: linkSeguro },
     tables: { headers: true },
@@ -123,7 +132,8 @@ export function EditorDocumento({ quadro, ref, arquivos, driveDisponivel, resumo
 
   const comandos = useMemo(() => {
     const padrao = getDefaultReactSlashMenuItems(editor) as (DefaultReactSuggestionItem & { key: string })[];
-    return padrao.filter(i => COMANDOS[i.key]).map(i => ({ ...i, ...COMANDOS[i.key] }))
+    const rabisco = { key: 'rabisco', icon: <PenLine size={18}/>, title: '', onItemClick: () => { insertOrUpdateBlockForSlashMenu(editor, { type: 'rabisco' }); } };
+    return [...padrao, rabisco].filter(i => COMANDOS[i.key]).map(i => ({ ...i, ...COMANDOS[i.key] }))
       .sort((a, b) => ORDEM.indexOf(a.key) - ORDEM.indexOf(b.key));
   }, [editor]);
   const filtrar = useCallback(async (busca: string) => {
@@ -152,7 +162,7 @@ export function EditorDocumento({ quadro, ref, arquivos, driveDisponivel, resumo
         const novos = q.blocos?.length ? q.blocos : [{ type: 'paragraph' }];
         editor.transact(tr => {
           tr.setMeta('addToHistory', false);
-          editor.replaceBlocks(editor.document, novos as PartialBlock<typeof esquemaDocumento.blockSchema>[]);
+          editor.replaceBlocks(editor.document, novos as PartialBlock<typeof esquemaEditor.blockSchema>[]);
         });
         const agora = editor.document as Bloco[];
         receber(serializar(agora), q.nome, q.versao);
@@ -187,7 +197,7 @@ export function EditorDocumento({ quadro, ref, arquivos, driveDisponivel, resumo
           animando={false} aoErro={aoErro} extras={[{
             icone: FileText, texto: 'Markdown (.md)', dica: 'Texto para outros editores',
             erro: 'Não foi possível gerar o Markdown. Baixe o JSON para guardar as edições.',
-            acao: () => baixar(URL.createObjectURL(new Blob([markdownDoDocumento(nome.trim() || 'Sem título', sanear(editor.document as Bloco[]))],
+            acao: () => baixar(URL.createObjectURL(new Blob([markdownDoDocumento(nome.trim() || 'Sem título', sanear(editor.document as Bloco[]), rabiscoComoImagem)],
               { type: 'text/markdown;charset=utf-8' })), nome, '.md'),
           }, {
             icone: Printer, texto: 'Imprimir ou PDF', dica: 'Pela janela de impressão',

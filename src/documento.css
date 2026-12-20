@@ -52,3 +52,18 @@ html .bn-root {
 .bn-ariakit :is(.bn-ak-input, .bn-ak-popover, .bn-ak-hovercard):focus-visible { outline-color: #8674de; }
 .documento .bn-editor a { color: var(--destaque); text-underline-offset: 2px; }
 .documento input[type=checkbox] { accent-color: var(--destaque); }
+/* Rabisco: área de desenho na largura do texto. */
+.rabisco-bloco { position: relative; width: 100%; margin: 6px 0 10px; outline: 0; }
+.tela-rabisco { display: block; width: 100%; height: auto; background: #fffefb; border: 1.5px dashed #e2dfea; border-radius: 14px; touch-action: none; cursor: crosshair; }
+.rabisco-bloco:is(:hover, :focus-within) .tela-rabisco { border-color: #cfc8ef; }
+.barra-rabisco { position: absolute; top: 8px; right: 8px; z-index: 2; opacity: 0; pointer-events: none; transition: opacity .15s; }
+.rabisco-bloco:is(:hover, :focus-within) .barra-rabisco { opacity: 1; pointer-events: auto; }
+.alca-rabisco { position: absolute; left: 50%; bottom: -7px; translate: -50% 0; width: 64px; height: 14px; cursor: ns-resize; touch-action: none; }
+.alca-rabisco::after { content: ''; position: absolute; inset: 5px 14px; border-radius: 4px; background: #dcd8e8; }
+.rabisco-bloco:is(:hover, :focus-within) .alca-rabisco::after { background: #b6a8ec; }
+.aviso-rabisco { position: absolute; left: 12px; bottom: 12px; padding: 6px 11px; border-radius: 10px; background: #fff5d4; color: #5c4710; font-size: 13px; }
+@media (hover: none) { .barra-rabisco { opacity: 1; pointer-events: auto; } }
+@media print {
+  .barra-rabisco, .alca-rabisco { display: none; }
+  .tela-rabisco { border: 0; }
+}

@@ -79,6 +79,7 @@ function documentoCompleto() {
     { type: 'table', content: { type: 'tableContent', headerRows: 1, rows: [{ cells: ['a', 'b'] }, { cells: [[{ type: 'text', text: 'c', styles: { bold: true } }], 'd'] }] } },
     { type: 'image', props: { url: 'data:image/png;base64,iVBORw0KGgo=', caption: 'pixel', previewWidth: 320 } },
     { type: 'image', props: { url: 'https://exemplo.com/foto.jpg', name: 'foto.jpg' } },
+    { type: 'rabisco', props: { tracos: '[{"cor":"grafite","espessura":"media","pontos":[[1,2,0.5],[30,40,0.7]]}]', altura: 200 } },
   ]).document
 }
 
@@ -127,10 +128,11 @@ test('Um documento não aceita operações de desenho e um quadro não vira docu
   assert.deepEqual(Object.keys(validar(fluxo)).sort(), ['edges', 'nodes', 'nome'])
 })
 
+// O rabisco não nasce do Markdown: o marcador só religa um desenho que já existe (testes/caneta.test.mjs).
 test('Markdown ida e volta para cada bloco habilitado', () => {
   const blocos = markdownParaBlocos(MD)
   const tipos = new Set(blocos.flatMap(function t(b) { return [b.type, ...(b.children ?? []).flatMap(t)] }))
-  assert.deepEqual(tipos, new Set(TIPOS_BLOCO))
+  assert.deepEqual(tipos, new Set(TIPOS_BLOCO.filter((t) => t !== 'rabisco')))
   const md = blocosParaMarkdown(blocos)
   assert.equal(blocosParaMarkdown(markdownParaBlocos(md)), md)
   assert.deepEqual(semIds(markdownParaBlocos(md)), semIds(blocos))
@@ -156,7 +158,7 @@ test('Markdown ida e volta para cada bloco habilitado', () => {
 test('O Markdown do BlockNote com estilos misturados volta igual', () => {
   const original = documentoCompleto()
   const md = blocosParaMarkdown(original)
-  assert.equal(blocosParaMarkdown(markdownParaBlocos(md)), md)
+  assert.equal(blocosParaMarkdown(markdownParaBlocos(md, original)), md)
   for (const marcas of [
     [{ bold: true }, { bold: true, italic: true }, {}],
     [{ italic: true }, { italic: true, bold: true }, { italic: true }],

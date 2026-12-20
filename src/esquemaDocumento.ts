@@ -1,11 +1,20 @@
-import { BlockNoteSchema, createHeadingBlockSpec, defaultBlockSpecs } from '@blocknote/core';
-import { TIPOS_BLOCO } from './blocos.ts';
+import { BlockNoteSchema, createBlockSpec, createHeadingBlockSpec, defaultBlockSpecs } from '@blocknote/core';
+import { RABISCO, TIPOS_BLOCO, type TipoBloco } from './blocos.ts';
 
-// O editor só conhece os blocos que o servidor aceita. Um bloco próprio (como um rabisco) entra aqui com a sua especificação.
-const proprios: Partial<Record<string, (typeof defaultBlockSpecs)[keyof typeof defaultBlockSpecs]>> = {
+export const configRabisco = {
+  type: 'rabisco',
+  propSchema: { tracos: { default: '[]' }, altura: { default: RABISCO.altura.padrao as number } },
+  content: 'none',
+} as const;
+
+// Sem tela (Node, testes) o rabisco só precisa do formato. O editor troca a vista pela área de desenho (src/caneta/RabiscoBloco.tsx).
+const rabisco = createBlockSpec(configRabisco, { render: () => ({ dom: document.createElement('div') }) });
+
+type Padrao = Exclude<TipoBloco, 'rabisco'>;
+const especificacoes = {
+  ...Object.fromEntries(TIPOS_BLOCO.filter((t): t is Padrao => t !== 'rabisco').map((t) => [t, defaultBlockSpecs[t]])) as Pick<typeof defaultBlockSpecs, Padrao>,
   heading: createHeadingBlockSpec({ levels: [1, 2, 3], allowToggleHeadings: false }),
+  rabisco: rabisco(),
 };
 
-export const esquemaDocumento = BlockNoteSchema.create({
-  blockSpecs: Object.fromEntries(TIPOS_BLOCO.map((t) => [t, proprios[t] ?? defaultBlockSpecs[t]])) as Pick<typeof defaultBlockSpecs, (typeof TIPOS_BLOCO)[number]>,
-});
+export const esquemaDocumento = BlockNoteSchema.create({ blockSpecs: especificacoes });

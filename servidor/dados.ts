@@ -1,7 +1,7 @@
 import { iconeValido } from '../src/simbolos/validar.ts';
 import { z } from 'zod';
 import { CORES, ESPESSURA_IDS, FORMA_IDS, LADOS, LIMITES_TRACO, TINTA_IDS, TIPO_IDS, ehDocumento, type CorId, type Quadro } from '../src/tipos.ts';
-import { BLOCOS, CORES_BLOCO, ESTILOS_BLOCO, LIMITES_BLOCOS, PROPS_BLOCO, TIPOS_BLOCO, imagemSegura, linkSeguro, medirBlocos, type Prop } from '../src/blocos.ts';
+import { BLOCOS, CORES_BLOCO, ESTILOS_BLOCO, LIMITES_BLOCOS, PROPS_BLOCO, RABISCO, TIPOS_BLOCO, imagemSegura, lerRabisco, linkSeguro, medirBlocos, type Prop, type TipoBloco } from '../src/blocos.ts';
 
 export const ID = /^[a-z0-9-]{1,64}$/;
 export const MAX_BYTES = 4 * 1024 * 1024;
@@ -54,6 +54,15 @@ const valorProp: Record<(typeof PROPS_BLOCO)[Prop], z.ZodType> = {
   imagem: z.string().max(MAX_BYTES).refine(imagemSegura, 'imagens só por https ou embutidas em PNG, JPEG, GIF ou WebP'),
 };
 const props = z.strictObject(Object.fromEntries(Object.entries(PROPS_BLOCO).map(([p, tipo]) => [p, valorProp[tipo].optional()])));
+const PROPS_PROPRIAS: Partial<Record<TipoBloco, z.ZodType>> = {
+  rabisco: z.strictObject({
+    tracos: z.string().max(MAX_BYTES).superRefine((s, ctx) => {
+      const r = lerRabisco(s);
+      if (typeof r === 'string') ctx.addIssue({ code: 'custom', message: r });
+    }),
+    altura: z.number().int().min(RABISCO.altura.min).max(RABISCO.altura.max),
+  }),
+};
 const trecho = z.strictObject({
   type: z.literal('text'), text: z.string().max(LIMITES_BLOCOS.texto),
   styles: z.strictObject({
@@ -76,7 +85,7 @@ type BlocoValido = { id?: string; type: string; props?: Record<string, unknown>;
 const bloco: z.ZodType<BlocoValido> = z.discriminatedUnion('type', TIPOS_BLOCO.map((tipo) => z.strictObject({
   id: z.string().regex(/^[\w-]{1,64}$/).optional(),
   type: z.literal(tipo),
-  props: props.optional(),
+  props: PROPS_PROPRIAS[tipo] ?? props.optional(),
   content: CONTEUDO[BLOCOS[tipo]],
   get children() { return z.array(bloco).optional(); },
 })) as unknown as [z.ZodObject, ...z.ZodObject[]]) as unknown as z.ZodType<BlocoValido>;

@@ -1,7 +1,11 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { BlockNoteEditor } from '@blocknote/core'
 import { validar } from '../servidor/dados.ts'
+import { RABISCO, lerRabisco } from '../src/blocos.ts'
 import { caixaDoTraco, contorno, desnormalizarPontos, normalizarPontos, simplificar, tocaTraco, tracoDoRabisco, tracoEmCaixa } from '../src/caneta/traco.ts'
+import { esquemaDocumento } from '../src/esquemaDocumento.ts'
+import { blocosParaMarkdown, markdownParaBlocos } from '../src/markdown.ts'
 import { aplicar, arvoreMapa, montarMapa, normalizar, organizar, organizarMapa } from '../src/operacoes.ts'
 import { canonico, desenho } from '../src/revisao.ts'
 
@@ -129,4 +133,57 @@ test('Revisão do Drive compara os traços também', () => {
   const a = { nodes: [traco('t')], edges: [] }
   const b = { nodes: [traco('t', { data: { ...traco().data, cor: 'rosa' } })], edges: [] }
   assert.notEqual(desenho(a), desenho(b))
+})
+
+const pontosDoc = [[10, 10, 0.5], [700, 790, 0.4]]
+const tracosDoc = JSON.stringify([{ cor: 'lilas', espessura: 'fina', pontos: pontosDoc }, { cor: 'amarelo', espessura: 'grossa', marca: true, pontos: [[0, 0, 1]] }])
+const rabisco = (props = {}) => ({ id: 'rab-1', type: 'rabisco', props: { tracos: tracosDoc, altura: 320, ...props }, children: [] })
+const doc = (blocos) => ({ nome: 'Notas', tipo: 'doc', nodes: [], edges: [], blocos })
+
+test('Rabisco no documento: aceita traços no espaço de 720 e recusa o que sai do formato', () => {
+  assert.equal(lerRabisco(tracosDoc).length, 2)
+  const v = validar(doc([{ type: 'paragraph', content: [] }, rabisco()]))
+  assert.equal(v.blocos[1].props.tracos, tracosDoc)
+  const recusa = (bloco, re = /Documento inválido/) => assert.throws(() => validar(doc([bloco])), (e) => re.test(e.message) && e.status === 400)
+  recusa(rabisco({ tracos: '{' }), /ilegível/)
+  recusa(rabisco({ tracos: JSON.stringify([{ cor: 'lilas', espessura: 'fina', pontos: [[721, 3, 0.5]] }]) }), /fora da área/)
+  recusa(rabisco({ tracos: JSON.stringify([{ cor: 'lilas', espessura: 'fina', pontos: [[1, 801, 0.5]] }]) }), /fora da área/)
+  recusa(rabisco({ tracos: JSON.stringify([{ cor: 'lilas', espessura: 'fina', pontos: [[1, 1, 0.5]], script: 'x' }]) }), /formato/)
+  recusa(rabisco({ tracos: JSON.stringify(Array.from({ length: RABISCO.tracos + 1 }, () => ({ cor: 'lilas', espessura: 'fina', pontos: [[1, 1, 0.5]] }))) }), /traços por rabisco/)
+  recusa(rabisco({ tracos: JSON.stringify(Array.from({ length: 11 }, () => ({ cor: 'lilas', espessura: 'fina', pontos: Array(4000).fill([1, 1, 0.5]) }))) }), /pontos por rabisco/)
+  recusa(rabisco({ altura: 900 }))
+  recusa(rabisco({ altura: 100 }))
+  recusa({ type: 'rabisco', props: { altura: 200 } })
+  recusa({ type: 'paragraph', props: { tracos: tracosDoc } })
+  const grande = Array.from({ length: 900 }, () => ({ cor: 'grafite', espessura: 'fina', pontos: Array(44).fill([719.9, 799.9, 0.55]) }))
+  assert.throws(() => validar(doc(Array.from({ length: 8 }, (_, i) => rabisco({ tracos: JSON.stringify(grande) })).map((b, i) => ({ ...b, id: 'r' + i })))), { status: 413 })
+})
+
+test('O editor de documento guarda o rabisco igual ao que o servidor aceita', () => {
+  const editor = BlockNoteEditor.create({ schema: esquemaDocumento, initialContent: [{ type: 'paragraph', content: 'antes' }, rabisco(), { type: 'rabisco' }] })
+  const [, cheio, novo] = editor.document
+  assert.equal(cheio.props.tracos, tracosDoc)
+  assert.deepEqual(novo.props, { tracos: '[]', altura: RABISCO.altura.padrao })
+  const v = validar(doc(editor.document))
+  assert.equal(canonico(v.blocos), canonico(editor.document))
+  const traco = tracoDoRabisco([[10.04, 20.06, 0.123], [10.05, 20.07, 0.5], [30, 40, 0.5]], { cor: 'verde', espessura: 'media' }, 0.5)
+  assert.deepEqual(traco, { cor: 'verde', espessura: 'media', pontos: [[10, 20.1, 0.12], [30, 40, 0.5]] })
+})
+
+test('Markdown: o rabisco vira marcador; mantido, volta igual; tirado, some', () => {
+  const blocos = [{ id: 'p1', type: 'paragraph', props: {}, content: [{ type: 'text', text: 'Veja o esboço:', styles: {} }], children: [] }, rabisco()]
+  const md = blocosParaMarkdown(blocos)
+  assert.equal(md, 'Veja o esboço:\n\n<!-- rabisco:rab-1 -->')
+  const editado = markdownParaBlocos(md.replace('Veja o esboço:', 'Novo texto antes do desenho.'), blocos)
+  assert.equal(editado.length, 2)
+  assert.deepEqual(editado[1], rabisco())
+  assert.equal(editado[0].content[0].text, 'Novo texto antes do desenho.')
+  assert.deepEqual(markdownParaBlocos('Só texto agora.', blocos).map((b) => b.type), ['paragraph'])
+  assert.deepEqual(markdownParaBlocos('<!-- rabisco:outro -->\n\nTexto', blocos).map((b) => b.type), ['paragraph'], 'marcador desconhecido some')
+  assert.deepEqual(markdownParaBlocos(md).map((b) => b.type), ['paragraph'], 'sem o documento atual não há o que religar')
+  assert.deepEqual(markdownParaBlocos(md + '\n\n' + md.split('\n').at(-1), blocos).filter((b) => b.type === 'rabisco').length, 1, 'cada rabisco volta uma vez')
+  const lista = [{ id: 'l', type: 'bulletListItem', props: {}, content: [{ type: 'text', text: 'item', styles: {} }], children: [rabisco()] }]
+  assert.deepEqual(markdownParaBlocos(blocosParaMarkdown(lista), lista)[0].children[0], rabisco(), 'também dentro de uma lista')
+  assert.equal(blocosParaMarkdown([rabisco()], (b) => `![Rabisco](data:image/png;base64,AAAA) ${b.id}`), '![Rabisco](data:image/png;base64,AAAA) rab-1')
+  validar(doc(editado))
 })

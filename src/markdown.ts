@@ -3,6 +3,12 @@ import type { Bloco } from './tipos.ts';
 
 // Markdown dos blocos habilitados, nos dois sentidos. Roda no navegador e no MCP (Node).
 // Cores, alinhamento e células mescladas não existem em Markdown e ficam de fora.
+// Um rabisco vira uma linha marcadora que o agente pode manter ou tirar; o desenho em si nunca passa pelo texto.
+
+/** Como um rabisco aparece no Markdown. Por padrão, o marcador que editar_documento sabe religar. */
+export type SaidaRabisco = (b: Bloco) => string;
+export const marcadorRabisco: SaidaRabisco = (b) => `<!-- rabisco:${b.id} -->`;
+const MARCADOR = /^ {0,3}<!--\s*rabisco:([\w-]{1,64})\s*-->\s*$/;
 
 type Estilos = { bold?: true; italic?: true; underline?: true; strike?: true; code?: true; textColor?: string; backgroundColor?: string };
 type Trecho = { type: 'text'; text: string; styles: Estilos };
@@ -93,10 +99,10 @@ function tabela(t: Tabela) {
   return [completar(cabeca), '|' + ' --- |'.repeat(colunas), ...corpo.map(completar)].join('\n');
 }
 
-function bloco(b: Bloco, numero: number): string {
+function bloco(b: Bloco, numero: number, rabisco: SaidaRabisco): string {
   const conteudo = b.content as Linha | undefined;
   const p = b.props ?? {};
-  const filhos = b.children?.length ? blocosParaMarkdown(b.children) : '';
+  const filhos = b.children?.length ? blocosParaMarkdown(b.children, rabisco) : '';
   // O recuo segue a coluna do texto no CommonMark: a caixa "[ ]" da tarefa faz parte do texto, não do marcador.
   const lista = (marca: string, caixa = '') => {
     const [primeira, ...resto] = inline(conteudo).split('\n');
@@ -119,6 +125,7 @@ function bloco(b: Bloco, numero: number): string {
       return cerca + (p.language && p.language !== 'text' ? p.language : '') + '\n' + texto + '\n' + cerca;
     }
     case 'divider': return '---';
+    case 'rabisco': return rabisco(b) + (filhos ? '\n\n' + filhos : '');
     case 'table': return tabela(b.content as Tabela);
     case 'image': {
       const url = String(p.url ?? '');
@@ -132,12 +139,12 @@ function bloco(b: Bloco, numero: number): string {
   }
 }
 
-export function blocosParaMarkdown(blocos: Bloco[]): string {
+export function blocosParaMarkdown(blocos: Bloco[], rabisco = marcadorRabisco): string {
   const partes: string[] = [];
   let numero = 0;
   blocos.forEach((b, i) => {
     numero = b.type === 'numberedListItem' ? (numero ? numero + 1 : Number(b.props?.start) || 1) : 0;
-    const texto = bloco(b, numero);
+    const texto = bloco(b, numero, rabisco);
     if (!texto.trim()) return;
     const anterior = blocos[i - 1];
     // Itens seguidos da mesma lista ficam juntos. Um parágrafo vazio entre eles separa as listas.
@@ -276,7 +283,7 @@ const celulas = (linha: string) => {
 };
 
 function inicioDeBloco(l: string) {
-  return CERCA.test(l) || TITULO.test(l) || DIVISOR.test(l) || ITEM.test(l) || /^ {0,3}>/.test(l) ||
+  return MARCADOR.test(l) || CERCA.test(l) || TITULO.test(l) || DIVISOR.test(l) || ITEM.test(l) || /^ {0,3}>/.test(l) ||
     /^\s*<details\b/i.test(l) || IMAGEM.test(l);
 }
 
@@ -286,12 +293,24 @@ const juntarLinhas = (linhas: string[]) => linhas.map((l, i) => {
   return / {2,}$/.test(l) ? l.trim() + '<br>' : l.trim() + ' ';
 }).join('').replace(/^\s+/, '');
 
-function lerBlocos(linhas: string[]): Bloco[] {
+/** Rabiscos que um marcador pode religar. Cada um volta uma vez só; marcador desconhecido some. */
+type Rabiscos = Map<string, Bloco>;
+
+function lerBlocos(linhas: string[], rabiscos: Rabiscos): Bloco[] {
   const blocos: Bloco[] = [];
   let i = 0;
   while (i < linhas.length) {
     const l = linhas[i];
     if (!l.trim()) { i++; continue; }
+
+    const marcador = MARCADOR.exec(l);
+    if (marcador) {
+      const existente = rabiscos.get(marcador[1]);
+      rabiscos.delete(marcador[1]);
+      if (existente) blocos.push({ ...existente, children: [] });
+      i++;
+      continue;
+    }
 
     const cerca = CERCA.exec(l);
     if (cerca) {
@@ -326,7 +345,7 @@ function lerBlocos(linhas: string[]): Bloco[] {
       const texto = corpo.join('\n').replace(/^\s*<details[^>]*>/i, '').replace(/<\/details>\s*$/i, '');
       const resumo = /^\s*<summary>([\s\S]*?)<\/summary>/i.exec(texto);
       const dentro = resumo ? texto.slice(resumo.index + resumo[0].length) : texto;
-      blocos.push(novoBloco('toggleListItem', { content: lerInline((resumo?.[1] ?? '').trim()), children: lerBlocos(dentro.split('\n')) }));
+      blocos.push(novoBloco('toggleListItem', { content: lerInline((resumo?.[1] ?? '').trim()), children: lerBlocos(dentro.split('\n'), rabiscos) }));
       continue;
     }
 
@@ -381,7 +400,7 @@ function lerBlocos(linhas: string[]): Bloco[] {
       let fimTexto = 1;
       while (fimTexto < corpo.length && corpo[fimTexto].trim() && !inicioDeBloco(corpo[fimTexto])) fimTexto++;
       const content = lerInline(juntarLinhas(corpo.slice(0, fimTexto)));
-      const children = lerBlocos(corpo.slice(fimTexto));
+      const children = lerBlocos(corpo.slice(fimTexto), rabiscos);
       const numerado = item[3] !== undefined;
       const marcado = item[5] !== undefined && !numerado;
       const anterior = blocos.at(-1);
@@ -399,9 +418,18 @@ function lerBlocos(linhas: string[]): Bloco[] {
   return blocos;
 }
 
-export function markdownParaBlocos(md: string): Bloco[] {
+/** `existentes` são os blocos atuais do documento: um marcador de rabisco mantido no texto traz o desenho de volta. */
+export function markdownParaBlocos(md: string, existentes: Bloco[] = []): Bloco[] {
   const linhas = md.replace(/\r\n?/g, '\n').replace(/^\uFEFF/, '').split('\n').map((l) => l.replace(/^\t+/, (t) => '    '.repeat(t.length)));
-  return lerBlocos(linhas);
+  const rabiscos: Rabiscos = new Map();
+  const juntar = (lista: Bloco[]) => {
+    for (const b of lista) {
+      if (b.type === 'rabisco' && b.id) rabiscos.set(b.id, b);
+      if (b.children) juntar(b.children);
+    }
+  };
+  juntar(existentes);
+  return lerBlocos(linhas, rabiscos);
 }
 
 /** Um .md aberto vira documento. O primeiro título de nível 1 vira o nome, como no download. */
@@ -414,5 +442,5 @@ export function documentoDeMarkdown(md: string, arquivo: string) {
   return { nome: (nome || arquivo.replace(/\.(?:md|markdown)$/i, '')).slice(0, 180), blocos: nome ? blocos.slice(1) : blocos };
 }
 
-export const markdownDoDocumento = (nome: string, blocos: Bloco[]) =>
-  '# ' + escapar(nome) + '\n\n' + blocosParaMarkdown(blocos) + '\n';
+export const markdownDoDocumento = (nome: string, blocos: Bloco[], rabisco?: SaidaRabisco) =>
+  '# ' + escapar(nome) + '\n\n' + blocosParaMarkdown(blocos, rabisco) + '\n';
