@@ -18,6 +18,7 @@ import type { Arquivos } from './arquivos';
 import { markdownDoDocumento } from './markdown';
 import { canonico, desenho } from './revisao';
 import { Situacao } from './Situacao';
+import { useTema } from './tema';
 import type { Bloco, Quadro, QuadroResumo } from './tipos';
 import { useSalvamento } from './useSalvamento';
 
@@ -112,6 +113,7 @@ export function EditorDocumento({ quadro, ref, arquivos, guardar, resumo, onSalv
   const titulo = useRef<HTMLTextAreaElement>(null);
   // O ProseMirror redesenha os blocos e apagaria uma classe posta à mão; a regra de estilo sobrevive.
   const [acesos, acender] = useState<string[]>([]);
+  const { tema } = useTema();
   const apagar = useRef<ReturnType<typeof setTimeout>>(undefined);
   const parado = useRef(false);
   const montado = useRef(true);
@@ -210,7 +212,7 @@ export function EditorDocumento({ quadro, ref, arquivos, guardar, resumo, onSalv
       <button onClick={() => { if (confirm('Reabrir a última versão salva? As mudanças pendentes serão descartadas.')) recarregar(); }}>Reabrir</button>
     </div>}
     {acesos.length > 0 && <style data-mudou>{acesos.map(id => `.documento .bn-block-outer[data-id="${CSS.escape(id)}"]`).join(',') +
-      '{background:#fff5d4;transition:none}'}</style>}
+      '{background:var(--quadro-amarelo-fundo, #fff5d4);transition:none}'}</style>}
     <div className="documento-rolagem">
       <article className="pagina" onPasteCapture={e => {
         const arquivos = [...e.clipboardData.files];
@@ -228,7 +230,7 @@ export function EditorDocumento({ quadro, ref, arquivos, guardar, resumo, onSalv
             const fim = e.currentTarget.selectionStart === e.currentTarget.value.length;
             if (e.key === 'Enter' || (e.key === 'ArrowDown' && fim)) { e.preventDefault(); irParaTexto(); }
           }}/>
-        <BlockNoteView editor={editor} theme="light" slashMenu={false} emojiPicker={false} onChange={() => setBlocos(editor.document as Bloco[])}>
+        <BlockNoteView editor={editor} theme={tema} slashMenu={false} emojiPicker={false} onChange={() => setBlocos(editor.document as Bloco[])}>
           <SuggestionMenuController triggerCharacter="/" getItems={filtrar}/>
         </BlockNoteView>
       </article>
