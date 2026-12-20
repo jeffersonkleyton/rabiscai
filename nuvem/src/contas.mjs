@@ -141,7 +141,7 @@ export async function pedirRedefinicao(db, valor) {
   const linha = await db.prepare(`
     UPDATE contas SET redefinicao = ?1, redefinicao_expira = ?2, redefinicao_enviada_em = ?3
     WHERE email = ?4 AND (redefinicao_enviada_em IS NULL OR redefinicao_enviada_em <= ?5)
-    RETURNING email, nome
+    RETURNING email
   `).bind(await digest(token), agora + VALIDADE_LINK, agora, email, agora - INTERVALO_LINK).first()
   return linha && { ...linha, token }
 }
