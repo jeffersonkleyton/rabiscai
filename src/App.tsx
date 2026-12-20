@@ -4,13 +4,14 @@ import { api, type Sessao } from './api';
 import { assinar } from './eventos';
 import { Editor, type ControleEditor } from './Editor';
 import { PanelLeftOpen, Plus, X, FolderOpen, FileUp, Workflow, LoaderCircle } from 'lucide-react';
-import { Lateral, type Acao } from './Biblioteca';
+import { ICONE_TIPO, Lateral, type Acao } from './Biblioteca';
+import { MODOS, modoDe } from './modos';
 import { Acoes } from './Acoes';
 import { ConectarMcp, Privacidade } from './ContaWeb';
 import { erroDe, lerArquivo } from './Controles';
 import { escolherArquivo, cancelou, limite, prepararImportacao, vinculo, type Arquivos, type ArquivoAberto } from './arquivos';
 import type { Op } from './operacoes';
-import { resumir, type Quadro, type QuadroResumo, type Biblioteca, type Pasta } from './tipos';
+import { resumir, type Quadro, type QuadroResumo, type Biblioteca, type Pasta, type TipoQuadro } from './tipos';
 
 /** Tira do quadro o que as operações criaram, para a tela construir isso na frente da pessoa. */
 function semOQueFoiCriado(q: Quadro, ops: Op[]): Quadro {
@@ -64,6 +65,12 @@ export function App() {
   const pendentes = useRef(new Map<string, { operacoes: Op[]; versao: string }>());
   const editorAberto = useRef<string | null>(null);
   const atual = useRef<string | null>(null);
+  const comeco = useRef<string | null>(null);
+  const pegarComeco = useCallback((id: string) => {
+    const sim = comeco.current === id;
+    if (sim) comeco.current = null;
+    return sim;
+  }, []);
   const pegarPendentes = useCallback((id: string) => {
     editorAberto.current = id;
     const lote = pendentes.current.get(id);
@@ -181,7 +188,7 @@ export function App() {
     definir(b => ({ ...b, quadros: [r, ...b.quadros.filter(x => x.id !== r.id)] }));
   }, []);
 
-  const criar = async (pasta?: Pasta, origem?: ArquivoAberto) => {
+  const criar = async (pasta?: Pasta, origem?: ArquivoAberto, tipo?: TipoQuadro) => {
     if (ocupado) return;
     ocupar(true);
     try {
@@ -191,7 +198,8 @@ export function App() {
         throw Error('Abra um documento .fluxos.json para editar as etapas.');
       }
       const entrada = arquivo ? prepararImportacao(await lerArquivo(arquivo, limite), arquivo.name) : undefined;
-      const q = await api.criar('Sem título', pasta, entrada?.conteudo);
+      const q = await api.criar('Sem título', pasta, entrada?.conteudo, tipo);
+      if (!entrada && modoDe(tipo).comecarSozinho) comeco.current = q.id;
       if (origem?.acesso && !entrada?.interno) arquivos.set(q.id, vinculo(origem.acesso, origem.arquivo, q));
       aoSalvar(resumir(q));
       selecionar(q.id);
@@ -293,7 +301,8 @@ export function App() {
     {arrastando && <div className="soltar-arquivo"><div><FileUp size={30}/><strong>Solte para abrir no Rabiscaí</strong><span>Documento editável · .fluxos.json</span></div></div>}
     {lateral && <button className="fundo-lateral" aria-label="Voltar ao quadro" onClick={() => abrirLateral(false)}/>}
     <Lateral biblioteca={biblioteca} atual={idAtual} sessao={sessao ?? { configurado: false, conta: null }}
-      aberta={lateral} contaWeb={gerenciar} ocupada={ocupado || iniciando || !sessao} entrar={() => void entrar()} selecionar={trocar} criar={criar} abrirArquivo={abrirArquivo}
+      aberta={lateral} contaWeb={gerenciar} ocupada={ocupado || iniciando || !sessao} entrar={() => void entrar()} selecionar={trocar}
+      criar={(pasta, tipo) => void criar(pasta, undefined, tipo)} abrirArquivo={abrirArquivo}
       fechar={() => abrirLateral(false)} agir={pedir} atualizar={() => void atualizar().catch(falha)}/>
     <main className="principal" inert={lateral && estreita.matches}>
       <button className="botao-icone alternar-lateral" title="Abrir biblioteca" aria-label="Abrir biblioteca" aria-controls="biblioteca"
@@ -301,15 +310,18 @@ export function App() {
       {quadro && quadro.id === idAtual ? (
         <ReactFlowProvider key={quadro.id}>
           <Editor ref={editor} arquivos={arquivos} iaLocal={!sessao?.web} driveDisponivel={!sessao?.web || sessao.configurado} quadro={quadro} resumo={resumo ?? resumir(quadro)} onSalvo={aoSalvar}
-            pegarPendentes={pegarPendentes} aoErro={falha} abrirDrive={() => pedir({ tipo: 'drive', quadro: resumo ?? resumir(quadro) })}
+            pegarPendentes={pegarPendentes} pegarComeco={pegarComeco} aoErro={falha} abrirDrive={() => pedir({ tipo: 'drive', quadro: resumo ?? resumir(quadro) })}
             recarregar={reabrirAtual}/>
         </ReactFlowProvider>
       ) : iniciando || idAtual ? <div className="vazio" role="status"><LoaderCircle className="girar"/>Abrindo seus fluxos…</div> :
         <div className="vazio">{sessao?.web ? <InicioWeb/> : <Workflow size={36}/>}<h1>Por onde começamos?</h1>
           <p>{sessao?.web ? 'Crie um fluxo em branco ou arraste um arquivo .fluxos.json para continuar.' :
             'Descreva seu fluxo para a IA ou desenhe a primeira etapa.'}</p>
-          {sessao ? <button className="botao-primario" disabled={ocupado} onClick={() => criar()}><Plus size={17}/>Novo fluxo</button> :
+          {sessao ? <button className="botao-primario" disabled={ocupado} onClick={() => criar()}><Plus size={17}/>{MODOS.fluxo.novo}</button> :
             <button className="botao-primario" onClick={() => location.reload()}>Tentar de novo</button>}
+          {sessao && <button className="abrir-inicio" disabled={ocupado} onClick={() => void criar(undefined, undefined, 'mapa')}>
+            <ICONE_TIPO.mapa size={17}/>{MODOS.mapa.novo}
+          </button>}
           {sessao && <button className="abrir-inicio" disabled={ocupado} onClick={() => void abrirArquivo()}>
             <FolderOpen size={17}/>Abrir do computador
           </button>}

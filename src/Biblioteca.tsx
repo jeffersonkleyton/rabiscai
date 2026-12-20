@@ -2,11 +2,14 @@ import { useEffect, useRef, useState } from 'react';
 import {
   ChevronRight, Cloud, Ellipsis, ExternalLink, Folder, FolderInput, FolderOpen,
   FolderPlus, HardDrive, History, LogOut, PanelLeftClose, Pencil, Plus, RefreshCw,
-  Search, Timer, Trash2, Workflow, X, Plug, ShieldCheck,
+  Network, Search, Timer, Trash2, Workflow, X, Plug, ShieldCheck, type LucideIcon,
 } from 'lucide-react';
 import type { Sessao } from './api';
 import { Menu } from './Controles';
-import type { Biblioteca, Pasta, QuadroResumo } from './tipos';
+import { MODOS } from './modos';
+import type { Biblioteca, Pasta, QuadroResumo, TipoQuadro } from './tipos';
+
+export const ICONE_TIPO: Record<TipoQuadro, LucideIcon> = { fluxo: Workflow, mapa: Network };
 
 export type Acao =
   | { tipo: 'pasta'; pasta?: Pasta }
@@ -22,7 +25,7 @@ type Props = {
   ocupada: boolean;
   entrar: () => void;
   selecionar: (id: string) => void;
-  criar: (pasta?: Pasta) => void;
+  criar: (pasta?: Pasta, tipo?: TipoQuadro) => void;
   abrirArquivo: () => void;
   fechar: () => void;
   agir: (acao: Acao) => void;
@@ -62,9 +65,10 @@ export function Lateral({ biblioteca, sessao, atual, aberta, ocupada, entrar, se
 
   function item(q: QuadroResumo) {
     const ativo = atual === q.id;
+    const Icone = ICONE_TIPO[q.tipo ?? 'fluxo'];
     return <div key={q.id} className={'item-quadro' + (ativo ? ' ativo' : '')}>
       <button className="abrir-quadro" aria-current={ativo ? 'page' : undefined} onClick={() => { buscar(''); selecionar(q.id); }}>
-        <Workflow size={17} strokeWidth={1.75}/>
+        <Icone size={17} strokeWidth={1.75}/>
         <span className="item-info"><span title={q.nome}>{q.nome}</span><small>{data(q.atualizadoEm)}</small></span>
       </button>
       <Menu texto={'Opções de ' + q.nome} botao={<Ellipsis size={17}/>} classe="mais-acoes">
@@ -98,6 +102,7 @@ export function Lateral({ biblioteca, sessao, atual, aberta, ocupada, entrar, se
           </button>
           <Menu texto={'Opções da pasta ' + p.nome} botao={<Ellipsis size={16}/>} classe="mais-acoes">
             <button onClick={() => { buscar(''); criar(p); }}><Plus/>Novo fluxo aqui</button>
+            <button onClick={() => { buscar(''); criar(p, 'mapa'); }}><Network/>Novo mapa mental aqui</button>
             <button onClick={() => agir({ tipo: 'pasta', pasta: p })}><Pencil/>Renomear pasta</button>
             <button className="perigo" onClick={() => agir({ tipo: 'excluirPasta', pasta: p })}><Trash2/>Remover pasta</button>
           </Menu>
@@ -135,10 +140,13 @@ export function Lateral({ biblioteca, sessao, atual, aberta, ocupada, entrar, se
       <button className="botao-icone recolher" aria-label="Fechar biblioteca" title="Fechar biblioteca" onClick={fechar}><PanelLeftClose size={18}/></button>
     </div>
     <div className="criar">
-      <button className="botao-primario" onClick={() => { buscar(''); criar(); }} disabled={ocupada}><Plus size={18}/>Novo fluxo</button>
+      <button className="botao-primario" onClick={() => { buscar(''); criar(); }} disabled={ocupada}><Plus size={18}/>{MODOS.fluxo.novo}</button>
       <button className="importar" title="Abrir do computador (⌘O / Ctrl+O)" aria-label="Abrir do computador" aria-keyshortcuts="Control+O Meta+O"
         onClick={() => { buscar(''); abrirArquivo(); }} disabled={ocupada}><FolderOpen size={17}/>Abrir</button>
     </div>
+    <button className="novo-mapa" onClick={() => { buscar(''); criar(undefined, 'mapa'); }} disabled={ocupada}>
+      <Network size={15}/>{MODOS.mapa.novo}
+    </button>
     <label className="busca"><Search size={16}/>
       <input ref={campo} type="text" aria-label="Buscar fluxos e pastas" placeholder="Buscar fluxos" value={busca}
         onKeyDown={e => { if (e.key === 'Escape') { e.stopPropagation(); buscar(''); campo.current?.blur(); } }}

@@ -1,5 +1,5 @@
 import { CLIENTE } from './eventos';
-import type { Biblioteca, Pasta, Quadro, QuadroResumo, Sessao as SessaoLocal } from './tipos';
+import type { Biblioteca, Pasta, Quadro, QuadroResumo, Sessao as SessaoLocal, TipoQuadro } from './tipos';
 
 export type Sessao = SessaoLocal & { web?: boolean; mcpExpira?: number };
 
@@ -26,8 +26,8 @@ export const api = {
   revogarMcp: () => pedir('mcp', 'DELETE'),
   listar: () => pedir<Biblioteca>('biblioteca'),
   abrir: (id: string) => pedir<Quadro>('quadros/' + id),
-  criar: (nome: string, pasta?: Pasta, documento?: unknown) => pedir<Quadro>('quadros', 'POST', {
-    nome, abrir: false, pastaId: pasta?.id, temporario: documento !== undefined || pasta?.armazenamento === 'temporario', documento,
+  criar: (nome: string, pasta?: Pasta, documento?: unknown, tipo?: TipoQuadro) => pedir<Quadro>('quadros', 'POST', {
+    nome, tipo, abrir: false, pastaId: pasta?.id, temporario: documento !== undefined || pasta?.armazenamento === 'temporario', documento,
   }),
   salvar: (quadro: Quadro, aoSair = false) => pedir<QuadroResumo>('quadros/' + quadro.id, 'PUT', quadro, aoSair),
   mover: (id: string, drive: boolean, pastaId?: string) =>

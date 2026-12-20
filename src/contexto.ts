@@ -1,4 +1,5 @@
 import { createContext, useContext } from 'react';
+import type { AcaoTecla, Modo } from './modos';
 import type { Lado } from './tipos';
 
 type EditorContexto = {
@@ -7,6 +8,9 @@ type EditorContexto = {
   criarVizinho: (origemId: string, lado: Lado) => void;
   recentes: ReadonlySet<string>;
   nascendo: ReadonlySet<string>;
+  modo: Modo;
+  executar: (acao: AcaoTecla, id: string) => void;
+  confirmarTexto: (id: string, texto: string) => void;
 };
 
 export const EditorCtx = createContext<EditorContexto | null>(null);

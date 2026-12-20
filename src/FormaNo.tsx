@@ -1,9 +1,8 @@
 import { useMemo } from 'react';
-import { Handle, NodeResizer, Position, useReactFlow, type NodeProps } from '@xyflow/react';
+import { Handle, NodeResizer, Position, type NodeProps } from '@xyflow/react';
 import { useEditor } from './contexto';
 import { Editavel } from './Editavel';
 import { Simbolo } from './simbolos/Simbolo';
-import { crescerParaTexto } from './operacoes';
 import { desenharForma } from './rabisco';
 import { CORES, LADOS, type FormaNode, type Lado } from './tipos';
 
@@ -15,8 +14,8 @@ const POSICAO: Record<Lado, Position> = {
 };
 
 export function FormaNo({ id, data, selected, width = 0, height = 0 }: NodeProps<FormaNode>) {
-  const { editandoId, setEditandoId, criarVizinho, recentes, nascendo } = useEditor();
-  const { updateNode } = useReactFlow<FormaNode>();
+  const { editandoId, setEditandoId, criarVizinho, recentes, nascendo, modo, executar, confirmarTexto } = useEditor();
+  const tab = modo.teclas.Tab;
   const editando = editandoId === id;
   const tracos = useMemo(
     () => desenharForma(data.forma, width, height, data.cor, id),
@@ -51,15 +50,8 @@ export function FormaNo({ id, data, selected, width = 0, height = 0 }: NodeProps
         <Editavel
           className="rotulo-forma"
           valor={data.texto}
-          onConfirmar={(texto) => {
-            updateNode(id, n => {
-              const { x, largura, altura } = n.data.icone ? crescerParaTexto(n, { texto }) : {};
-              return { data: { ...n.data, texto }, ...(largura && {
-                width: largura, height: altura, position: { ...n.position, x: x ?? n.position.x },
-              }) };
-            });
-            setEditandoId(null);
-          }}
+          onConfirmar={(texto) => confirmarTexto(id, texto)}
+          onTab={tab && (() => executar(tab, id))}
         />
       ) : (
         !soIcone && <div className="rotulo-forma">{data.texto}</div>

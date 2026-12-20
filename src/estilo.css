@@ -44,7 +44,7 @@ kbd { font: 500 11px/1 'DM Sans Variable', sans-serif; color: var(--tinta-suave)
 .lateral-topo { height: 62px; padding: 0 12px 0 19px; gap: 3px; flex: none; }
 .simbolo { width: 31px; height: 31px; margin-right: 6px; }
 .marca { font-size: 22px; font-weight: 760; letter-spacing: -.9px; flex: 1; }
-.criar { gap: 8px; margin: 10px 16px 12px; }
+.criar { gap: 8px; margin: 10px 16px 4px; }
 .criar .botao-primario { flex: 1; font-size: 14px; }
 .importar, .google { border: 1px solid #dfdfe8; box-shadow: 0 1px 2px #24203e08; border-radius: 10px; background: white; height: 39px; }
 .importar { width: 40px; color: #565365; }
@@ -506,3 +506,6 @@ input::placeholder { color: #81808e; }
   .acoes { gap: 0; }
   .acoes > button { min-width: 27px; }
 }
+.modo-mapa .mais-top, .modo-mapa .mais-bottom { display: none; }
+.novo-mapa { align-self: flex-start; display: flex; align-items: center; gap: 7px; margin: 0 16px 10px; padding: 5px 8px; border-radius: 8px; font-size: 13px; font-weight: 590; color: #5944b0; }
+.novo-mapa:hover:not(:disabled) { background: var(--destaque-claro); }

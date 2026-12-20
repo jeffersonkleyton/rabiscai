@@ -11,10 +11,9 @@ import {
 } from '@xyflow/react';
 import { useEditor } from './contexto';
 import { Editavel } from './Editavel';
-import { desenharSeta } from './rabisco';
 import type { FormaNode, SetaEdge } from './tipos';
 
-import { geometriaSeta, type Caixa } from './geometria';
+import type { Caixa } from './geometria';
 
 const caixa = (n: InternalNode<FormaNode>): Caixa => ({
   x: n.internals.positionAbsolute.x,
@@ -26,7 +25,7 @@ const caixa = (n: InternalNode<FormaNode>): Caixa => ({
 export function SetaAresta({ id, source, target, data, selected }: EdgeProps<SetaEdge>) {
   const origem = useInternalNode<FormaNode>(source);
   const destino = useInternalNode<FormaNode>(target);
-  const { editandoId, setEditandoId, recentes, nascendo } = useEditor();
+  const { editandoId, setEditandoId, recentes, nascendo, modo } = useEditor();
   const nova = nascendo.has(id);
   const { updateEdgeData } = useReactFlow();
   const editando = editandoId === id;
@@ -35,27 +34,22 @@ export function SetaAresta({ id, source, target, data, selected }: EdgeProps<Set
 
   const geometria = useMemo(() => {
     if (!origem || !destino) return null;
-    const a = caixa(origem);
-    const b = caixa(destino);
     const outras = nos
       .filter((n) => n.id !== source && n.id !== target)
       .map((n) => ({ x: n.position.x, y: n.position.y, w: n.measured?.width ?? n.width ?? 0, h: n.measured?.height ?? n.height ?? 0 }));
-    return geometriaSeta(a, b, outras, temIda);
-  }, [origem, destino, nos, source, target, temIda]);
-
-  const cor = selected ? '#5b7fd6' : '#4b5262';
-  const tracos = useMemo(
-    () => (geometria ? desenharSeta(geometria.caminho, geometria.ponta, id, cor, !!data?.tracejada) : null),
-    [geometria, id, cor, data?.tracejada],
-  );
-  if (!geometria || !tracos) return null;
+    return modo.ligacao({
+      a: caixa(origem), b: caixa(destino), outras, temIda, id,
+      corDestino: destino.data.cor, selecionada: !!selected, tracejada: !!data?.tracejada,
+    });
+  }, [origem, destino, nos, source, target, temIda, modo, id, selected, data?.tracejada]);
+  if (!geometria) return null;
   const tracejado = data?.tracejada ? '7 6' : undefined;
 
   return (
     <>
       <BaseEdge id={id} path={geometria.caminho} interactionWidth={26} style={{ stroke: 'transparent' }} />
       <g className={`seta-rabisco${recentes.has(id) ? ' chegou' : ''}${nova ? ' nascendo' : ''}`}>
-        {tracos.linha.map((t, i) => (
+        {geometria.linha.map((t, i) => (
           <path
             key={`l${i}`}
             d={t.d}
@@ -67,7 +61,7 @@ export function SetaAresta({ id, source, target, data, selected }: EdgeProps<Set
             strokeLinecap="round"
           />
         ))}
-        {tracos.ponta.map((t, i) => (
+        {geometria.ponta.map((t, i) => (
           <path key={`p${i}`} className="ponta" d={t.d} stroke={t.stroke} strokeWidth={t.strokeWidth} fill="none" strokeLinecap="round" />
         ))}
       </g>

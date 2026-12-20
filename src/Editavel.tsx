@@ -1,8 +1,8 @@
 import { useEffect, useRef } from 'react';
 
-type Props = { valor: string; className?: string; onConfirmar: (texto: string) => void };
+type Props = { valor: string; className?: string; onConfirmar: (texto: string) => void; onTab?: () => void };
 
-export function Editavel({ valor, className, onConfirmar }: Props) {
+export function Editavel({ valor, className, onConfirmar, onTab }: Props) {
   const ref = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -22,6 +22,13 @@ export function Editavel({ valor, className, onConfirmar }: Props) {
       onBlur={(e) => onConfirmar(e.currentTarget.innerText.replace(/\n+$/, ''))}
       onKeyDown={(e) => {
         e.stopPropagation();
+        if (e.key === 'Tab' && onTab && !e.shiftKey) {
+          e.preventDefault();
+          e.currentTarget.blur();
+          // Depois que o texto confirmado chegar ao React Flow.
+          requestAnimationFrame(onTab);
+          return;
+        }
         if (e.key === 'Escape' || (e.key === 'Enter' && !e.shiftKey)) {
           e.preventDefault();
           e.currentTarget.blur();
