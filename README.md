@@ -22,6 +22,8 @@ A IA não é um botão a mais no editor. O editor foi desenhado para ser operado
 - Formas, setas e textos com aparência de desenho à mão (Rough.js sobre React Flow).
 - Mapas mentais: tema central, ramos coloridos para os dois lados e galhos curvos. `Tab` cria um filho, `Enter` cria um irmão, `F2` edita e `Delete` apaga o ramo inteiro. O layout se refaz sozinho.
 - Documentos em blocos, como no Notion: títulos, listas, tarefas, listas recolhíveis, citações, código, tabelas, imagens coladas ou por link, cores e menu `/` em português. Abrem arquivos `.md`, baixam em Markdown, JSON editável ou PDF pela impressão, e mostram ao vivo o que outra aba ou um agente salvou.
+- Caneta e borracha (`P` e `E`) nos fluxogramas e mapas mentais: traço à mão com pressão real da caneta de tablet, sete cores, três espessuras e marca-texto. Cada traço se move, se estica e se apaga como uma forma, entra no desfazer e sai no PNG. A borracha leva o traço inteiro que tocar.
+- Bloco **Rabisco** nos documentos (menu `/`): uma área para desenhar com as mesmas ferramentas, altura ajustável pela borda de baixo e desfazer próprio. No Markdown baixado, o desenho vai como imagem PNG.
 - Biblioteca com **20.744 ícones** (Lucide, Tabler, Material Design Icons, Simple Icons e desenhos próprios), busca em português e inglês, carregados sob demanda em lotes.
 - Abrir e salvar no computador (`⌘O` / `⌘S`) com a File System Access API, detectando quando o arquivo mudou fora do editor.
 - Download em PNG (desenhos), Markdown (documentos) e JSON editável (`.fluxos.json`).
@@ -60,7 +62,7 @@ O projeto foi feito em poucos dias, com agentes de código escrevendo a maior pa
 - **Verificação:** cada entrega passava por testes automatizados e por um teste no navegador antes de subir. Os testes da web rodam o Worker compilado no Miniflare, com o Google simulado.
 - **Regras que dei aos agentes:** nunca perder rascunho do usuário em uma atualização, nunca colocar segredo no repositório ou em log, isolar sessões entre contas e testar com dados fictícios.
 
-**Stack:** TypeScript, React 19, @xyflow/react, Rough.js, dagre, BlockNote (editor de documentos, MPL-2.0), Zod, Vite, Node.js, Model Context Protocol SDK, Cloudflare Workers, Durable Objects, D1, Google OAuth e Drive API, `node:test` e Miniflare.
+**Stack:** TypeScript, React 19, @xyflow/react, Rough.js, perfect-freehand, dagre, BlockNote (editor de documentos, MPL-2.0), Zod, Vite, Node.js, Model Context Protocol SDK, Cloudflare Workers, Durable Objects, D1, Google OAuth e Drive API, `node:test` e Miniflare.
 
 ## Rodar localmente
 
