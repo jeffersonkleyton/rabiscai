@@ -18,8 +18,8 @@
 .entrada h1 { margin: 4px 0 0; font-size: 21px; font-weight: 680; letter-spacing: -.4px; }
 .entrada-texto { margin: -6px 0 0; color: #656477; line-height: 1.55; }
 .entrada form { display: flex; flex-direction: column; gap: 13px; }
-.entrada label { display: grid; gap: 6px; font-size: 13px; font-weight: 540; }
-.entrada label small { color: var(--tinta-suave); font-weight: 450; font-size: 12px; }
+.entrada label, .entrada .campo { display: grid; gap: 6px; font-size: 13px; font-weight: 540; }
+.entrada .campo small { color: var(--tinta-suave); font-weight: 450; font-size: 12px; }
 .entrada input {
   width: 100%; min-width: 0; height: 42px; padding: 0 12px; border: 1px solid #d7d4de; background: #fff;
   border-radius: 10px; font-weight: 450; font-size: 15px;

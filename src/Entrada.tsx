@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
 import { Eye, EyeOff } from 'lucide-react';
 import { api, type Sessao } from './api';
 import { erroDe } from './Controles';
@@ -41,6 +41,7 @@ export function Entrada({ token, google, aviso, aoEntrar, entrarGoogle, semConta
   const [erro, avisar] = useState(aviso);
   const [ocupado, ocupar] = useState(false);
   const formulario = useRef<HTMLFormElement>(null);
+  const id = useId();
   const { titulo, texto, campos, botao } = ETAPAS[etapa];
 
   useEffect(() => {
@@ -85,15 +86,17 @@ export function Entrada({ token, google, aviso, aoEntrar, entrarGoogle, semConta
         {campos.includes('email') && <label>E-mail
           <input type="email" name="email" autoComplete="email" required maxLength={320} value={email} onChange={e => setEmail(e.target.value)}/>
         </label>}
-        {campos.includes('senha') && <label>{etapa === 'redefinir' ? 'Nova senha' : 'Senha'}
+        {campos.includes('senha') && <div className="campo">
+          <label htmlFor={id}>{etapa === 'redefinir' ? 'Nova senha' : 'Senha'}</label>
           <span className="campo-senha">
-            <input type={visivel ? 'text' : 'password'} name="password" autoComplete={nova ? 'new-password' : 'current-password'}
-              required minLength={nova ? 8 : undefined} maxLength={128} value={senha} onChange={e => setSenha(e.target.value)}/>
+            <input id={id} type={visivel ? 'text' : 'password'} name="password" autoComplete={nova ? 'new-password' : 'current-password'}
+              required minLength={nova ? 8 : undefined} maxLength={128} aria-describedby={nova ? id + '-dica' : undefined}
+              value={senha} onChange={e => setSenha(e.target.value)}/>
             <button type="button" className="botao-icone" aria-label={visivel ? 'Ocultar senha' : 'Mostrar senha'} aria-pressed={visivel}
               onClick={() => mostrar(v => !v)}>{visivel ? <EyeOff size={17}/> : <Eye size={17}/>}</button>
           </span>
-          {nova && <small>Use pelo menos 8 caracteres.</small>}
-        </label>}
+          {nova && <small id={id + '-dica'}>Use pelo menos 8 caracteres.</small>}
+        </div>}
         {etapa === 'entrar' && <button type="button" className="entrada-link esqueci" onClick={() => ir('esqueci')}>Esqueci minha senha</button>}
         {erro && <p className="entrada-erro" role="alert">{erro}</p>}
         <button type="submit" className="botao-primario" disabled={ocupado}>{ocupado ? 'Aguarde…' : botao}</button>
