@@ -8,7 +8,6 @@ import './entrada.css';
 export type Etapa = 'entrar' | 'cadastrar' | 'esqueci' | 'enviado' | 'redefinir';
 type Campo = 'nome' | 'email' | 'senha';
 
-/** Cada etapa da tela de entrada: o que ela pede e o botão principal. */
 const ETAPAS: Record<Etapa, { titulo: string; texto?: string; campos: Campo[]; botao: string; google?: boolean }> = {
   entrar: { titulo: 'Entrar no Rabiscaí', campos: ['email', 'senha'], botao: 'Entrar', google: true },
   cadastrar: { titulo: 'Criar sua conta', campos: ['nome', 'email', 'senha'], botao: 'Criar conta', google: true },

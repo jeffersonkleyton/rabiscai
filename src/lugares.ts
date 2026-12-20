@@ -42,7 +42,6 @@ export const GUARDAR: Record<Permanente, { botao: string; titulo: string; depois
   conta: { botao: 'Salvar na conta', titulo: 'Salvar na sua conta', depois: 'Depois de salvar, as próximas edições ficam guardadas na sua conta.' },
 };
 
-/** Os grupos da biblioteca, de cima para baixo. */
 export const ORDEM: Armazenamento[] = ['drive', 'conta', 'temporario', 'local'];
 
 export type Modo = {
