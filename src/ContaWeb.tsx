@@ -2,19 +2,21 @@ import { useEffect, useState } from 'react';
 import { Check, Copy, KeyRound, ShieldCheck, Unplug } from 'lucide-react';
 import { api } from './api';
 import { Dialogo, erroDe } from './Controles';
+import type { Modo } from './lugares';
 
 export function Privacidade({ fechar }: { fechar: () => void }) {
   return <Dialogo titulo="Seus dados no Rabiscaí" fechar={fechar}>
     <p><strong>Sem login</strong> · Os rascunhos ficam em uma sessão temporária na Cloudflare. A sessão expira após 12 horas de inatividade. Se perder o cookie do navegador, você também perde o acesso aos rascunhos. Baixe o JSON para reabrir depois.</p>
-    <p><strong>Arquivos do computador</strong> · Abrir um documento cria um rascunho temporário na Cloudflare, mesmo com login. Use Salvar para atualizar o arquivo no computador ou baixar uma cópia. O Drive só recebe esse rascunho se você escolher Salvar no Drive.</p>
+    <p><strong>Arquivos do computador</strong> · Abrir um documento cria um rascunho temporário na Cloudflare, mesmo com login. Use Salvar para atualizar o arquivo no computador ou baixar uma cópia. O rascunho só vai para a sua conta ou para o Drive se você escolher salvar.</p>
+    <p><strong>Conta com e-mail e senha</strong> · O Rabiscaí guarda seu nome, seu e-mail e as datas do primeiro e do último acesso. A senha fica guardada só como hash, nunca como texto. O e-mail serve para entrar e para criar uma nova senha.</p>
     <p><strong>Ao entrar com Google</strong> · O Rabiscaí guarda seu identificador do Google, nome, e-mail verificado e as datas do primeiro e do último login. Esse cadastro permanece depois que você sai.</p>
-    <p><strong>Seus desenhos</strong> · Os novos fluxos vão para a pasta Fluxos do seu Google Drive. O acesso se limita aos arquivos usados pelo aplicativo. Você escolhe quais rascunhos enviar para lá.</p>
-    <p><strong>Ao sair</strong> · A conexão com o Drive e a chave MCP são encerradas. Os rascunhos continuam neste navegador até a sessão expirar.</p>
+    <p><strong>Seus desenhos</strong> · Com senha, o que você cria fica guardado na sua conta, na Cloudflare. Com Google, os novos itens vão para a pasta Fluxos do seu Drive, e o acesso se limita aos arquivos usados pelo aplicativo.</p>
+    <p><strong>Ao sair</strong> · A conexão com o Drive e a chave MCP são encerradas. A conta e os itens guardados nela continuam. Os rascunhos ficam neste navegador até a sessão expirar.</p>
     <footer><button className="botao-primario" onClick={fechar}>Entendi</button></footer>
   </Dialogo>;
 }
 
-export function ConectarMcp({ fechar }: { fechar: () => void }) {
+export function ConectarMcp({ modo, fechar }: { modo: Modo; fechar: () => void }) {
   const [token, definirToken] = useState('');
   const [expira, definirPrazo] = useState<number>();
   const [ocupado, ocupar] = useState(true);
@@ -50,7 +52,7 @@ export function ConectarMcp({ fechar }: { fechar: () => void }) {
   };
   return <Dialogo titulo="Conectar MCP" fechar={() => { if (!ocupado) fechar(); }}>
     <div className="mcp-web">
-      <p>Um agente com a chave pode ler e editar os fluxos e criar pastas nesta sessão, inclusive no seu Drive. O acesso dura uma hora ou até você sair.</p>
+      <p>Um agente com a chave pode ler e editar os itens e criar pastas nesta sessão, inclusive {modo.padrao === 'drive' ? 'no seu Drive' : 'na sua conta'}. O acesso dura uma hora ou até você sair.</p>
       <p>Use o conector do Rabiscaí com <code>FLUXOS_URL</code> definido como <code>{location.origin}</code> e guarde a chave em <code>FLUXOS_MCP_TOKEN</code>.</p>
       {expira && <p className="linha-ajuda"><ShieldCheck size={16}/>Chave ativa até {new Date(expira).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}.</p>}
       {token && <>

@@ -3,8 +3,10 @@ import { ReactFlowProvider } from '@xyflow/react';
 import { api, type Sessao } from './api';
 import { assinar } from './eventos';
 import { Editor, type ControleEditor } from './Editor';
-import { PanelLeftOpen, X, FolderOpen, FileUp, Workflow, LoaderCircle } from 'lucide-react';
+import { PanelLeftOpen, X, FolderOpen, FileUp, Workflow, LoaderCircle, LogIn } from 'lucide-react';
 import { Lateral, type Acao } from './Biblioteca';
+import { Entrada, type Etapa } from './Entrada';
+import { guardar, modoDa, podeGuardar } from './lugares';
 import { ITENS } from './itens';
 import { Acoes } from './Acoes';
 import { ConectarMcp, Privacidade } from './ContaWeb';
@@ -35,12 +37,31 @@ const estreita = matchMedia('(max-width: 860px)');
 const retorno = new URLSearchParams(location.search).get('google');
 const avisos: Record<string, string> = {
   ok: 'Google Drive conectado. Novos fluxos serão salvos na pasta Fluxos.',
+  senha: 'Você entrou com o Google. A senha antiga desta conta foi apagada. Para usar senha, peça uma nova em "Esqueci minha senha".',
+  outra: 'Este e-mail já está ligado a outra conta Google.',
   expirou: 'A tentativa de login expirou. Entre novamente.',
   cancelado: 'Login cancelado. O rascunho continua disponível nesta sessão.',
   permissao: 'Autorize o acesso aos arquivos do Rabiscaí e confira se a API do Drive está ativa.',
   falhou: 'Não foi possível conectar o Drive. Confira sua conta e tente novamente.',
 };
+const entrou = retorno === 'ok' || retorno === 'senha';
 if (retorno) history.replaceState(null, '', '/' + location.hash);
+
+// O token sai do endereço antes de qualquer outra coisa, para não ficar no histórico.
+const token = /^#redefinir=([\w-]{43})$/.exec(location.hash)?.[1] ?? null;
+if (token) history.replaceState(null, '', '/');
+
+// Em desenvolvimento o Google volta para a raiz, porque o cliente de desktop só aceita endereço de loopback.
+if (import.meta.env.DEV && import.meta.env.VITE_FLUXOS_WEB && location.pathname === '/') {
+  const busca = new URLSearchParams(location.search);
+  if (busca.has('state') && (busca.has('code') || busca.has('error'))) location.replace('/api/google/retorno' + location.search);
+}
+
+/** Quem escolheu usar sem conta não vê a tela de entrada até entrar ou sair. */
+const SEM_CONTA = 'rabiscai-sem-conta';
+if (entrou) localStorage.removeItem(SEM_CONTA);
+/** O rascunho que a pessoa quis salvar antes de entrar. */
+const SALVAR_DEPOIS = 'salvar-depois';
 
 // O primeiro pedido estabelece o cookie antes de abrir a lista e os eventos em paralelo.
 let inicio: Promise<Sessao> | undefined;
@@ -52,7 +73,11 @@ export function App() {
   const [idAtual, setIdAtual] = useState<string | null>(null);
   const [quadro, setQuadro] = useState<Quadro | null>(null);
   const [lateral, abrirLateral] = useState(!estreita.matches);
-  const [aviso, avisar] = useState(retorno ? avisos[retorno] : '');
+  const [aviso, avisar] = useState(retorno ? avisos[retorno] ?? '' : '');
+  const [etapa, abrirEntrada] = useState<Etapa | null>(token ? 'redefinir' : null);
+  const [semConta, usarSemConta] = useState(() => localStorage.getItem(SEM_CONTA) === '1');
+  /** Um link para item da conta aberto sem login espera a pessoa entrar. */
+  const pendente = useRef<string | null>(null);
   useEffect(() => {
     if (aviso !== avisos.ok) return;
     const t = setTimeout(() => avisar(''), 5500);
@@ -147,13 +172,12 @@ export function App() {
       });
       const b = await atualizar();
       if (!ativo) return;
-      const id = atual.current ?? idDaUrl() ?? b.quadros[0]?.id ?? null;
-      selecionar(id, true);
-      if (retorno === 'ok') {
-        const alvo = b.quadros.find(q => q.id === sessionStorage.getItem('salvar-no-drive') && q.armazenamento !== 'drive');
-        if (alvo) agir({ tipo: 'drive', quadro: alvo });
-      }
-      sessionStorage.removeItem('salvar-no-drive');
+      const pedido = idDaUrl();
+      if (pedido && s.web && !s.conta && !b.quadros.some(q => q.id === pedido)) pendente.current = pedido;
+      // Com um link pendente, o endereço fica como está até a pessoa entrar.
+      if (!pendente.current) selecionar(atual.current ?? pedido ?? b.quadros[0]?.id ?? null, true);
+      if (entrou) retomar(b, s);
+      sessionStorage.removeItem(SALVAR_DEPOIS);
     };
     void carregar().catch(e => { inicio = undefined; if (ativo) falha(e); }).finally(() => { if (ativo) iniciar(false); });
     const navegar = () => void trocar(idDaUrl());
@@ -244,9 +268,15 @@ export function App() {
     return () => window.removeEventListener('keydown', teclas, true);
   }, []);
 
-  const entrar = async (configurado = false, salvar?: string) => {
-    if (salvar) sessionStorage.setItem('salvar-no-drive', salvar);
-    else if (!configurado) sessionStorage.removeItem('salvar-no-drive');
+  /** Depois de entrar, abre a confirmação para salvar o rascunho que esperava. */
+  function retomar(b: Biblioteca, s: Sessao) {
+    const id = sessionStorage.getItem(SALVAR_DEPOIS);
+    sessionStorage.removeItem(SALVAR_DEPOIS);
+    const alvo = b.quadros.find(q => q.id === id && podeGuardar(q));
+    if (alvo && guardar(s).destino) agir({ tipo: 'salvar', quadro: alvo });
+  }
+
+  const entrarGoogle = async (configurado = false) => {
     if (sessao?.web && !sessao.configurado) {
       avisar('O login Google ainda não está disponível neste endereço. Baixe o JSON para guardar seu fluxo.');
       return;
@@ -254,12 +284,34 @@ export function App() {
     if (!configurado && !sessao?.configurado) { agir({ tipo: 'configurar' }); return; }
     ocupar(true);
     try {
-      if (await salvarAntes()) location.assign((await api.entrar()).url);
+      if (await salvarAntes()) location.assign((await api.entrar(pendente.current ? '#/' + pendente.current : location.hash)).url);
     } catch (e) { falha(e); }
     finally { ocupar(false); }
   };
+  /** Na web abre a tela de entrada; no Mac o único login é o Google. */
+  const entrar = (salvar?: string) => {
+    if (salvar) sessionStorage.setItem(SALVAR_DEPOIS, salvar);
+    else sessionStorage.removeItem(SALVAR_DEPOIS);
+    if (sessao?.web) abrirEntrada('entrar');
+    else void entrarGoogle();
+  };
+  const aoEntrar = async (s: Sessao) => {
+    localStorage.removeItem(SEM_CONTA);
+    usarSemConta(false);
+    abrirEntrada(null);
+    avisar('');
+    autenticar(s);
+    try {
+      const b = await atualizar();
+      const alvo = pendente.current;
+      pendente.current = null;
+      if (alvo && b.quadros.some(q => q.id === alvo)) selecionar(alvo, true);
+      else if (!atual.current) selecionar(b.quadros[0]?.id ?? null, true);
+      retomar(b, s);
+    } catch (e) { falha(e); }
+  };
   const pedir = (a: Acao) => {
-    if (a.tipo === 'drive' && !sessao?.conta) void entrar(false, a.quadro.id);
+    if (a.tipo === 'salvar' && sessao && !guardar(sessao).destino) entrar(a.quadro.id);
     else agir(a);
   };
 
@@ -278,7 +330,13 @@ export function App() {
 
   const mensagem = desconectado ? 'Reconectando ao Rabiscaí…' : aviso || biblioteca.aviso;
   const resumo = biblioteca.quadros.find(q => q.id === idAtual);
-  return <div className={'app' + (lateral ? '' : ' lateral-fechada')}
+  const modo = modoDa(sessao ?? { configurado: false, conta: null });
+  const guardarAtual = (q: Quadro) => {
+    const r = resumo ?? resumir(q);
+    return podeGuardar(r) && sessao ? { botao: guardar(sessao, modo).botao, acao: () => pedir({ tipo: 'salvar', quadro: r }) } : undefined;
+  };
+  const telaEntrada = !!sessao?.web && (!!etapa || (!sessao.conta && !semConta));
+  return <><div className={'app' + (lateral ? '' : ' lateral-fechada')} inert={telaEntrada}
     onDragOverCapture={e => {
       if (!e.dataTransfer.types.includes('Files') || imagemNoDocumento(e)) return;
       e.preventDefault();
@@ -312,8 +370,9 @@ export function App() {
       }}/>
     {arrastando && <div className="soltar-arquivo"><div><FileUp size={30}/><strong>Solte para abrir no Rabiscaí</strong><span>Arquivo .fluxos.json ou texto .md</span></div></div>}
     {lateral && <button className="fundo-lateral" aria-label="Voltar ao quadro" onClick={() => abrirLateral(false)}/>}
-    <Lateral biblioteca={biblioteca} atual={idAtual} sessao={sessao ?? { configurado: false, conta: null }}
-      aberta={lateral} contaWeb={gerenciar} ocupada={ocupado || iniciando || !sessao} entrar={() => void entrar()} selecionar={trocar}
+    <Lateral biblioteca={biblioteca} atual={idAtual} sessao={sessao ?? { configurado: false, conta: null }} modo={modo}
+      aberta={lateral} contaWeb={gerenciar} ocupada={ocupado || iniciando || !sessao} entrar={() => entrar()}
+      entrarGoogle={() => void entrarGoogle()} selecionar={trocar}
       criar={(pasta, tipo, nome) => void criar(pasta, undefined, tipo, nome)} abrirArquivo={abrirArquivo}
       fechar={() => abrirLateral(false)} agir={pedir} atualizar={() => void atualizar().catch(falha)}/>
     <main className="principal" inert={lateral && estreita.matches}>
@@ -321,15 +380,13 @@ export function App() {
         aria-expanded={lateral} onClick={() => abrirLateral(true)}><PanelLeftOpen size={19}/></button>
       {quadro && quadro.id === idAtual ? !ehDesenho(quadro) ? (
         <Suspense fallback={<div className="vazio" role="status"><LoaderCircle className="girar"/>Abrindo o documento…</div>}>
-          <EditorDocumento key={quadro.id} ref={editor} arquivos={arquivos} driveDisponivel={!sessao?.web || sessao.configurado} quadro={quadro}
-            resumo={resumo ?? resumir(quadro)} onSalvo={aoSalvar} pegarComeco={pegarComeco} aoErro={falha}
-            abrirDrive={() => pedir({ tipo: 'drive', quadro: resumo ?? resumir(quadro) })} recarregar={reabrirAtual}/>
+          <EditorDocumento key={quadro.id} ref={editor} arquivos={arquivos} guardar={guardarAtual(quadro)} quadro={quadro}
+            resumo={resumo ?? resumir(quadro)} onSalvo={aoSalvar} pegarComeco={pegarComeco} aoErro={falha} recarregar={reabrirAtual}/>
         </Suspense>
       ) : (
         <ReactFlowProvider key={quadro.id}>
-          <Editor ref={editor} arquivos={arquivos} iaLocal={!sessao?.web} driveDisponivel={!sessao?.web || sessao.configurado} quadro={quadro} resumo={resumo ?? resumir(quadro)} onSalvo={aoSalvar}
-            pegarPendentes={pegarPendentes} pegarComeco={pegarComeco} aoErro={falha} abrirDrive={() => pedir({ tipo: 'drive', quadro: resumo ?? resumir(quadro) })}
-            recarregar={reabrirAtual}/>
+          <Editor ref={editor} arquivos={arquivos} iaLocal={!sessao?.web} guardar={guardarAtual(quadro)} quadro={quadro} resumo={resumo ?? resumir(quadro)} onSalvo={aoSalvar}
+            pegarPendentes={pegarPendentes} pegarComeco={pegarComeco} aoErro={falha} recarregar={reabrirAtual}/>
         </ReactFlowProvider>
       ) : iniciando || idAtual ? <div className="vazio" role="status"><LoaderCircle className="girar"/>Abrindo…</div> :
         <div className="vazio">{sessao?.web ? <InicioWeb/> : <Workflow size={36}/>}<h1>Por onde começamos?</h1>
@@ -345,21 +402,30 @@ export function App() {
           {sessao && <button className="abrir-inicio" disabled={ocupado} onClick={() => void abrirArquivo()}>
             <FolderOpen size={17}/>Abrir do computador
           </button>}
-          {sessao?.web && !sessao.conta && sessao.configurado &&
-            <button className="entrar-inicio" disabled={ocupado} onClick={() => void entrar()}>
-              <img src="/google.svg" width="16" height="16" alt=""/>Entrar com Google
-            </button>}
+          {sessao?.web && !sessao.conta &&
+            <button className="entrar-inicio" disabled={ocupado} onClick={() => entrar()}><LogIn size={16}/>Entrar</button>}
         </div>}
       {mensagem && <div className="aviso" role="status">{mensagem}
         {!desconectado && (aviso ? <button title="Dispensar" onClick={() => avisar('')}><X size={15}/></button> :
           <button onClick={() => void atualizar().catch(falha)}>Atualizar</button>)}
       </div>}
     </main>
+    {sessao?.web && sessao.conta && contaWeb === 'mcp' && <ConectarMcp modo={modo} fechar={() => gerenciar(undefined)}/>}
+    {acao && sessao && <Acoes acao={acao} biblioteca={biblioteca} sessao={sessao} modo={modo} fechar={() => agir(undefined)}
+      salvarAntes={salvarAntes} entrar={() => void entrarGoogle(true)} concluir={concluir}/>}
+  </div>
+    {telaEntrada && sessao && <Entrada etapa={etapa ?? 'entrar'} token={token} google={sessao.configurado} aviso={aviso} aoEntrar={s => void aoEntrar(s)}
+      entrarGoogle={() => void entrarGoogle()} privacidade={() => gerenciar('privacidade')}
+      semConta={() => {
+        localStorage.setItem(SEM_CONTA, '1');
+        sessionStorage.removeItem(SALVAR_DEPOIS);
+        pendente.current = null;
+        usarSemConta(true);
+        abrirEntrada(null);
+        avisar('');
+      }}/>}
     {sessao?.web && contaWeb === 'privacidade' && <Privacidade fechar={() => gerenciar(undefined)}/>}
-    {sessao?.web && sessao.conta && contaWeb === 'mcp' && <ConectarMcp fechar={() => gerenciar(undefined)}/>}
-    {acao && sessao && <Acoes acao={acao} biblioteca={biblioteca} sessao={sessao} fechar={() => agir(undefined)}
-      salvarAntes={salvarAntes} entrar={entrar} concluir={concluir}/>}
-  </div>;
+  </>;
 }
 
 function InicioWeb() {

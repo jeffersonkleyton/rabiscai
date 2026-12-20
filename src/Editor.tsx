@@ -164,12 +164,12 @@ const DESENHO_VAZIO: Record<TipoDesenho, ReactNode> = {
 type Props = {
   arquivos: Arquivos;
   iaLocal: boolean;
-  driveDisponivel: boolean;
   quadro: QuadroDesenho;
   ref?: Ref<ControleEditor>;
   resumo: QuadroResumo;
   aoErro: (e: unknown) => void;
-  abrirDrive: () => void;
+  /** Botão para guardar de vez um rascunho. Ausente quando o item já está num lugar permanente. */
+  guardar?: { botao: string; acao: () => void };
   recarregar: () => void;
   onSalvo: (resumo: QuadroResumo) => void;
   /** Operações que chegaram antes da tela abrir este quadro: são construídas ao montar. */
@@ -178,7 +178,7 @@ type Props = {
   pegarComeco: (quadroId: string) => boolean;
 };
 
-export function Editor({ quadro, ref, arquivos, iaLocal, driveDisponivel, resumo, onSalvo, pegarPendentes, aoErro, abrirDrive, recarregar, pegarComeco }: Props) {
+export function Editor({ quadro, ref, arquivos, iaLocal, guardar, resumo, onSalvo, pegarPendentes, aoErro, recarregar, pegarComeco }: Props) {
   const [nodes, setNodes, onNodesChange] = useNodesState<No>(quadro.nodes);
   const nodesNaTela = useMemo(() => nodes.map(comCamada), [nodes]);
   const [edges, setEdges, onEdgesChange] = useEdgesState<SetaEdge>(quadro.edges);
@@ -904,7 +904,6 @@ export function Editor({ quadro, ref, arquivos, iaLocal, driveDisponivel, resumo
   );
   // Um ponto de vista gravado em uma tela larga pode ficar completamente fora do celular.
   const vp = compacto ? undefined : quadro.viewport;
-  const drive = resumo.armazenamento === 'drive';
 
   const ferramentas = nosSelecionados.length > 0 && !editandoId && !construindo && (formasSelecionadas.length === 0 ? (
     <div className="barra-flutuante barra-tracos">
@@ -1020,8 +1019,8 @@ export function Editor({ quadro, ref, arquivos, iaLocal, driveDisponivel, resumo
               </Menu> : <button className="organizar" title="Organizar mapa" aria-label="Organizar mapa"
                 disabled={nodes.length < 2 || construindo} onClick={() => distribuir()}><LayoutDashboard size={17}/></button>}
               <span className="divisor"/>
-              {!drive && driveDisponivel && <button className="nuvem" title="Salvar no Google Drive" aria-label="Salvar no Google Drive"
-                disabled={construindo} onClick={abrirDrive}><Cloud size={17}/><span>Salvar no Drive</span></button>}
+              {guardar && <button className="nuvem" title={guardar.botao} aria-label={guardar.botao}
+                disabled={construindo} onClick={guardar.acao}><Cloud size={17}/><span>{guardar.botao}</span></button>}
               <Downloads arquivos={arquivos} quadroId={quadro.id} conteudo={documentoAtual} nome={nome} marca={() => desenho({ nodes, edges })}
                 animando={construindo} aoErro={aoErro} extras={[{
                   icone: IconeImagem, texto: 'Imagem PNG', dica: 'Para compartilhar', desabilitado: !nodes.length, acao: exportarPng,

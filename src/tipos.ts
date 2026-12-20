@@ -80,7 +80,9 @@ export const ehDocumento = (tipo?: TipoQuadro): tipo is Exclude<TipoQuadro, Tipo
 // Ordem em que os ramos de primeiro nível do mapa mental ganham cor.
 export const CORES_RAMOS = ['azul', 'verde', 'amarelo', 'rosa', 'lilas', 'laranja'] as const satisfies readonly CorId[];
 
-export type Armazenamento = 'temporario' | 'local' | 'drive';
+export type Armazenamento = 'temporario' | 'local' | 'drive' | 'conta';
+/** Onde um rascunho pode virar item permanente. */
+export type Permanente = 'drive' | 'conta';
 export type Pasta = { id: string; nome: string; armazenamento: Exclude<Armazenamento, 'local'> };
 export type Conta = { nome: string; email: string };
 export type Sessao = {

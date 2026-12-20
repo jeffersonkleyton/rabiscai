@@ -45,7 +45,7 @@ function conectarWeb() {
         if (!r.ok) return reagendar();
         if (encerrado) return;
       }
-      socket = new WebSocket('wss://' + location.host + '/api/eventos');
+      socket = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/api/eventos');
       socket.onmessage = m => avisar(JSON.parse(m.data));
       socket.onopen = () => {
         if (tentativas) avisar({ tipo: 'reconectado' });

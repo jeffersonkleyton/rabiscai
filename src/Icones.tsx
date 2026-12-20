@@ -31,6 +31,15 @@ const icone = (desenho: ReactNode) => () => (
   </svg>
 );
 
+/** O símbolo do Rabiscaí: uma caixa e um losango ligados por uma seta. */
+export const Simbolo = ({ className = 'simbolo' }: { className?: string }) => (
+  <svg className={className} viewBox="0 0 34 34" fill="none" aria-hidden="true">
+    <path d="M10 13v9q0 4 4 4h6m-4-4 4 4-4 4" stroke="#39364c" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round"/>
+    <rect x="2.8" y="3.5" width="15" height="10.5" rx="3" fill="#c4afff" stroke="#4a3881" strokeWidth="1.7" transform="rotate(-5 10 9)"/>
+    <path d="M25 16 33 24 25 32 17 24Z" fill="#a5e7c9" stroke="#24644b" strokeWidth="1.7" transform="rotate(5 25 24)"/>
+  </svg>
+);
+
 export const IconeLixo = icone(<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6" />);
 export const IconeDesfazer = icone(<path d="M9 14 4 9l5-5M4 9h10a6 6 0 0 1 0 12h-3" />);
 export const IconeRefazer = icone(<path d="m15 14 5-5-5-5M20 9H10a6 6 0 0 0 0 12h3" />);

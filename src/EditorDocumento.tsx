@@ -25,11 +25,11 @@ type Props = {
   quadro: Quadro;
   ref?: Ref<ControleEditor>;
   arquivos: Arquivos;
-  driveDisponivel: boolean;
   resumo: QuadroResumo;
   onSalvo: (resumo: QuadroResumo) => void;
   aoErro: (e: unknown) => void;
-  abrirDrive: () => void;
+  /** Botão para guardar de vez um rascunho. Ausente quando o item já está num lugar permanente. */
+  guardar?: { botao: string; acao: () => void };
   recarregar: () => void;
   pegarComeco: (quadroId: string) => boolean;
 };
@@ -106,7 +106,7 @@ async function imagemEmDados(arquivo: File) {
   throw Error('Mesmo reduzida, a imagem ficou grande demais para o documento. Recorte ou use uma menor.');
 }
 
-export function EditorDocumento({ quadro, ref, arquivos, driveDisponivel, resumo, onSalvo, aoErro, abrirDrive, recarregar, pegarComeco }: Props) {
+export function EditorDocumento({ quadro, ref, arquivos, guardar, resumo, onSalvo, aoErro, recarregar, pegarComeco }: Props) {
   const [nome, setNome] = useState(quadro.nome);
   const [blocos, setBlocos] = useState<Bloco[]>(quadro.blocos ?? []);
   const titulo = useRef<HTMLTextAreaElement>(null);
@@ -181,7 +181,6 @@ export function EditorDocumento({ quadro, ref, arquivos, driveDisponivel, resumo
     editor.focus();
   };
 
-  const drive = resumo.armazenamento === 'drive';
   return <div className="documento">
     <header className="cabecalho cabecalho-doc">
       <div className="identidade">
@@ -191,8 +190,8 @@ export function EditorDocumento({ quadro, ref, arquivos, driveDisponivel, resumo
         <button title="Desfazer (⌘Z)" aria-label="Desfazer" onClick={() => { editor.undo(); editor.focus(); }}><IconeDesfazer/></button>
         <button title="Refazer (⌘⇧Z)" aria-label="Refazer" onClick={() => { editor.redo(); editor.focus(); }}><IconeRefazer/></button>
         <span className="divisor"/>
-        {!drive && driveDisponivel && <button className="nuvem" title="Salvar no Google Drive" aria-label="Salvar no Google Drive"
-          onClick={abrirDrive}><Cloud size={17}/><span>Salvar no Drive</span></button>}
+        {guardar && <button className="nuvem" title={guardar.botao} aria-label={guardar.botao}
+          onClick={guardar.acao}><Cloud size={17}/><span>{guardar.botao}</span></button>}
         <Downloads arquivos={arquivos} quadroId={quadro.id} conteudo={documentoAtual} nome={nome} marca={() => desenho({ nodes: [], edges: [], blocos: sanear(blocos) })}
           animando={false} aoErro={aoErro} extras={[{
             icone: FileText, texto: 'Markdown (.md)', dica: 'Texto para outros editores',

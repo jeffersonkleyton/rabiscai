@@ -1,7 +1,11 @@
 import { CLIENTE } from './eventos';
-import type { Biblioteca, Pasta, Quadro, QuadroResumo, Sessao as SessaoLocal, TipoQuadro } from './tipos';
+import type { Biblioteca, Pasta, Permanente, Quadro, QuadroResumo, Sessao as SessaoLocal, TipoQuadro } from './tipos';
 
-export type Sessao = SessaoLocal & { web?: boolean; mcpExpira?: number };
+/** Na web, `acesso` diz como esta sessão entrou. `googleNaConta` vale para uma conta com senha que também tem Google. */
+export type Sessao = SessaoLocal & {
+  web?: boolean; mcpExpira?: number; acesso?: 'senha' | 'google'; googleNaConta?: boolean;
+};
+type Senha = { email: string; senha: string };
 
 async function pedir<T = void>(url: string, method = 'GET', dados?: unknown, aoSair = false): Promise<T> {
   const body = dados === undefined ? undefined : JSON.stringify(dados);
@@ -19,9 +23,13 @@ async function pedir<T = void>(url: string, method = 'GET', dados?: unknown, aoS
 
 export const api = {
   sessao: () => pedir<Sessao>('sessao'),
-  entrar: () => pedir<{ url: string }>('google/entrar', 'POST', { retorno: location.hash }),
+  entrar: (retorno = location.hash) => pedir<{ url: string }>('google/entrar', 'POST', { retorno }),
   configurar: (json: unknown) => pedir('google/configurar', 'POST', json),
   sair: () => pedir('conta/sair', 'POST'),
+  cadastrar: (dados: Senha & { nome: string }) => pedir<Sessao>('conta/cadastrar', 'POST', dados),
+  entrarComSenha: (dados: Senha) => pedir<Sessao>('conta/entrar', 'POST', dados),
+  esqueci: (email: string) => pedir('conta/esqueci', 'POST', { email }),
+  redefinir: (token: string, senha: string) => pedir<Sessao>('conta/redefinir', 'POST', { token, senha }),
   conectarMcp: () => pedir<{ token: string; expira: number }>('mcp', 'POST'),
   revogarMcp: () => pedir('mcp', 'DELETE'),
   listar: () => pedir<Biblioteca>('biblioteca'),
@@ -31,7 +39,7 @@ export const api = {
   }),
   salvar: (quadro: Quadro, aoSair = false) => pedir<QuadroResumo>('quadros/' + quadro.id, 'PUT', quadro, aoSair),
   /** Com destino, transforma um rascunho em item permanente; sem ele, só troca de pasta. */
-  mover: (id: string, destino: 'drive' | undefined, pastaId?: string) =>
+  mover: (id: string, destino: Permanente | undefined, pastaId?: string) =>
     pedir<Quadro>('quadros/' + id + '/mover', 'POST', { destino, pastaId }),
   apagar: (id: string) => pedir('quadros/' + id, 'DELETE'),
   salvarPasta: (nome: string, pasta?: Pasta) =>

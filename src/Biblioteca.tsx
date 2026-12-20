@@ -1,13 +1,15 @@
 import { useEffect, useRef, useState } from 'react';
 import {
   ChevronDown, ChevronRight, Cloud, Ellipsis, ExternalLink, Folder, FolderInput, FolderOpen,
-  FolderPlus, HardDrive, History, LogOut, PanelLeftClose, Pencil, Plus, RefreshCw,
-  Search, Timer, Trash2, X, Plug, ShieldCheck,
+  FolderPlus, History, LogIn, LogOut, PanelLeftClose, Pencil, Plus, RefreshCw,
+  Search, Trash2, X, Plug, ShieldCheck,
 } from 'lucide-react';
 import type { Sessao } from './api';
 import { Menu } from './Controles';
+import { Simbolo } from './Icones';
 import { ITENS } from './itens';
-import { TIPO_IDS, type Biblioteca, type Pasta, type QuadroResumo, type TipoQuadro } from './tipos';
+import { guardar, LUGARES, mostrarVazio, ORDEM, podeGuardar, type Modo } from './lugares';
+import { TIPO_IDS, type Armazenamento, type Biblioteca, type Pasta, type QuadroResumo, type TipoQuadro } from './tipos';
 
 /** Opções de um menu de criação: ícone, nome e uma linha sobre cada tipo. */
 const opcoesNovo = (criar: (tipo: TipoQuadro) => void, sufixo = '') => TIPO_IDS.map(t => {
@@ -19,16 +21,19 @@ const opcoesNovo = (criar: (tipo: TipoQuadro) => void, sufixo = '') => TIPO_IDS.
 export type Acao =
   | { tipo: 'pasta'; pasta?: Pasta }
   | { tipo: 'excluirPasta'; pasta: Pasta }
-  | { tipo: 'apagar' | 'mover' | 'drive'; quadro: QuadroResumo }
+  | { tipo: 'apagar' | 'mover' | 'salvar'; quadro: QuadroResumo }
   | { tipo: 'configurar' | 'sair' };
 
 type Props = {
   biblioteca: Biblioteca;
   sessao: Sessao;
+  modo: Modo;
   atual: string | null;
   aberta: boolean;
   ocupada: boolean;
+  /** Na web abre a tela de entrada; no Mac, o login do Google. */
   entrar: () => void;
+  entrarGoogle: () => void;
   selecionar: (id: string) => void;
   criar: (pasta?: Pasta, tipo?: TipoQuadro, nome?: string) => void;
   abrirArquivo: () => void;
@@ -46,7 +51,7 @@ const data = (iso: string) => {
     d.toLocaleDateString('pt-BR', { day: 'numeric', month: 'short', ...(d.getFullYear() !== new Date().getFullYear() && { year: 'numeric' }) });
 };
 
-export function Lateral({ biblioteca, sessao, atual, aberta, ocupada, entrar, selecionar, criar, abrirArquivo, fechar, agir, atualizar, contaWeb }: Props) {
+export function Lateral({ biblioteca, sessao, modo, atual, aberta, ocupada, entrar, entrarGoogle, selecionar, criar, abrirArquivo, fechar, agir, atualizar, contaWeb }: Props) {
   const { quadros, pastas } = biblioteca;
   const { conta, pastaDrive } = sessao;
   const [busca, buscar] = useState('');
@@ -77,19 +82,20 @@ export function Lateral({ biblioteca, sessao, atual, aberta, ocupada, entrar, se
         <span className="item-info"><span title={q.nome}>{q.nome}</span><small>{data(q.atualizadoEm)}</small></span>
       </button>
       <Menu texto={'Opções de ' + q.nome} botao={<Ellipsis size={17}/>} classe="mais-acoes">
-        {q.armazenamento !== 'drive' && (!sessao.web || sessao.configurado) && <button onClick={() => agir({ tipo: 'drive', quadro: q })}><Cloud/>Salvar no Drive</button>}
+        {podeGuardar(q) && <button onClick={() => agir({ tipo: 'salvar', quadro: q })}><Cloud/>{guardar(sessao, modo).botao}</button>}
         {q.armazenamento !== 'local' && <button onClick={() => agir({ tipo: 'mover', quadro: q })}><FolderInput/>Mover para pasta</button>}
-        <button className="perigo" onClick={() => agir({ tipo: 'apagar', quadro: q })}><Trash2/>{q.armazenamento === 'temporario' ? 'Descartar rascunho' : 'Mover para a lixeira'}</button>
+        <button className="perigo" onClick={() => agir({ tipo: 'apagar', quadro: q })}><Trash2/>{LUGARES[q.armazenamento ?? 'local'].apagar.menu}</button>
       </Menu>
     </div>;
   }
 
-  function grupo(tipo: 'temporario' | 'local' | 'drive', titulo: string, icone: React.ReactNode) {
-    const lista = quadros.filter(q => q.armazenamento === tipo);
-    const diretorios = pastas.filter(p => p.armazenamento === tipo);
+  function grupo(lugar: Armazenamento) {
+    const { grupo: titulo, icone: Icone, vazio } = LUGARES[lugar];
+    const lista = quadros.filter(q => q.armazenamento === lugar);
+    const diretorios = pastas.filter(p => p.armazenamento === lugar);
     const visiveis = lista.filter(q => limpar(q.nome).includes(filtro));
     const raizes = visiveis.filter(q => !q.pastaId);
-    if ((!lista.length && !diretorios.length && (tipo === 'local' || (tipo === 'temporario' ? !!conta : !conta))) || (tipo === 'drive' && !conta)) return null;
+    if (!lista.length && !diretorios.length && !mostrarVazio(lugar, modo)) return null;
     const grupos = diretorios.map(p => {
       const filhos = (limpar(p.nome).includes(filtro) ? lista : visiveis).filter(q => q.pastaId === p.id);
       if (filtro && !filhos.length && !limpar(p.nome).includes(filtro)) return null;
@@ -118,29 +124,24 @@ export function Lateral({ biblioteca, sessao, atual, aberta, ocupada, entrar, se
       </div>;
     }).filter(Boolean);
     if (filtro && !grupos.length && !raizes.length) return null;
-    return <section key={tipo} className="grupo">
-      <div className="grupo-topo">{icone}<h2>{titulo}</h2>
-        {tipo !== 'local' && (tipo === 'drive' ? !!conta : !conta) &&
+    const entrarNoDrive = lugar === 'drive' && modo.drive === 'entrar';
+    return <section key={lugar} className="grupo">
+      <div className="grupo-topo"><Icone size={15}/><h2>{titulo}</h2>
+        {lugar === modo.padrao &&
           <button className="botao-icone" title="Nova pasta" aria-label="Nova pasta" onClick={() => agir({ tipo: 'pasta' })}><FolderPlus size={16}/></button>}
       </div>
       {grupos}{raizes.map(item)}
-      {!grupos.length && !raizes.length && <span className="sem-itens">{tipo === 'drive' ? 'Nada nesta conta ainda.' : 'O que você criar aparece aqui.'}</span>}
+      {entrarNoDrive ? <div className="entrar-drive"><span>Entre com o Google para ver seus arquivos.</span>
+        <button className="google" onClick={entrarGoogle} disabled={ocupada}><img src="/google.svg" width="16" height="16" alt=""/>Entrar com Google</button>
+      </div> : !grupos.length && !raizes.length && <span className="sem-itens">{vazio}</span>}
     </section>;
   }
 
-  const grupos = [
-    grupo('drive', 'Google Drive', <Cloud size={15}/>),
-    grupo('temporario', 'Temporários', <Timer size={15}/>),
-    grupo('local', 'Neste Mac', <HardDrive size={15}/>),
-  ];
+  const grupos = ORDEM.map(grupo);
 
   return <aside id="biblioteca" className="lateral" aria-label="Biblioteca" inert={!aberta}>
     <div className="lateral-topo">
-      <svg className="simbolo" viewBox="0 0 34 34" fill="none" aria-hidden="true">
-        <path d="M10 13v9q0 4 4 4h6m-4-4 4 4-4 4" stroke="#39364c" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round"/>
-        <rect x="2.8" y="3.5" width="15" height="10.5" rx="3" fill="#c4afff" stroke="#4a3881" strokeWidth="1.7" transform="rotate(-5 10 9)"/>
-        <path d="M25 16 33 24 25 32 17 24Z" fill="#a5e7c9" stroke="#24644b" strokeWidth="1.7" transform="rotate(5 25 24)"/>
-      </svg>
+      <Simbolo/>
       <span className="marca">Rabiscaí</span>
       <button className="botao-icone" title="Atualizar biblioteca" aria-label="Atualizar biblioteca" onClick={atualizar}><RefreshCw size={15}/></button>
       <button className="botao-icone recolher" aria-label="Fechar biblioteca" title="Fechar biblioteca" onClick={fechar}><PanelLeftClose size={18}/></button>
@@ -171,12 +172,13 @@ export function Lateral({ biblioteca, sessao, atual, aberta, ocupada, entrar, se
     <footer className="conta">
       {!conta ? <>
         <div className="aviso-temporario"><History size={16}/><strong>Modo temporário</strong></div>
-        {sessao.web && !sessao.configurado ?
-          <p>Salve no computador para guardar seu trabalho. O login Google ainda não está disponível.</p> : <>
-          <p>{sessao.web ? 'Rascunhos expiram após 12 horas sem uso. Salve no computador ou no Drive.' :
-            'Salve no computador ou entre para usar o Google Drive.'}</p>
+        {sessao.web ? <>
+          <p>Rascunhos expiram após 12 horas sem uso. Entre para guardar o que você cria.</p>
+          <button className="google" onClick={entrar} disabled={ocupada}><LogIn size={17}/>Entrar</button>
+          <button className="privacidade" onClick={() => contaWeb('privacidade')}>Como usamos seus dados</button>
+        </> : <>
+          <p>Salve no computador ou entre para usar o Google Drive.</p>
           <button className="google" onClick={entrar} disabled={ocupada}><img src="/google.svg" width="17" height="17" alt=""/>Entrar com Google</button>
-          {sessao.web && <button className="privacidade" onClick={() => contaWeb('privacidade')}>Como usamos seus dados</button>}
         </>}
       </> : <div className="perfil">
         <span className="avatar">{conta.nome.slice(0, 1).toUpperCase()}</span>
