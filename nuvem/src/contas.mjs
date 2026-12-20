@@ -103,6 +103,9 @@ export async function geracaoAtual(db, id) {
   return db.prepare('SELECT geracao FROM contas WHERE id = ?').bind(id).first('geracao')
 }
 
+// `aviso` é o código que o retorno do Google mostra para cada recusa.
+const recusa = (aviso, mensagem) => Object.assign(new Falha(409, mensagem), { aviso })
+
 // Regras do login com Google sobre um e-mail que o Google já confirmou.
 export async function entrarComGoogle(db, { sub, conta: { nome, email: bruto } }) {
   const email = lerEmail(bruto)
@@ -110,7 +113,7 @@ export async function entrarComGoogle(db, { sub, conta: { nome, email: bruto } }
   const porSub = await db.prepare('UPDATE contas SET ultimo_acesso_em = ? WHERE google_sub = ? RETURNING *').bind(agora, sub).first()
   if (porSub) return { linha: porSub, senhaRemovida: false }
   const existente = await db.prepare('SELECT * FROM contas WHERE email = ?').bind(email).first()
-  if (existente?.google_sub) throw new Falha(409, 'Este e-mail já está ligado a outra conta Google.')
+  if (existente?.google_sub) throw recusa('outra', 'Este e-mail já está ligado a outra conta Google.')
   if (existente) {
     // Quem criou a senha nunca provou ser dono do e-mail. A senha sai e as outras sessões encerram.
     const limpar = !existente.email_confirmado
@@ -122,14 +125,14 @@ export async function entrarComGoogle(db, { sub, conta: { nome, email: bruto } }
         redefinicao_expira = CASE WHEN ?3 THEN NULL ELSE redefinicao_expira END
       WHERE id = ?4 AND google_sub IS NULL RETURNING *
     `).bind(sub, agora, limpar ? 1 : 0, existente.id).first()
-    if (!linha) throw new Falha(409, 'Tente entrar de novo.')
+    if (!linha) throw recusa('repetir', 'Tente entrar de novo.')
     return { linha, senhaRemovida: limpar && !!existente.senha }
   }
   const nova = await db.prepare(`
     INSERT INTO contas (id, email, nome, google_sub, email_confirmado, primeiro_acesso_em, ultimo_acesso_em)
     VALUES (?, ?, ?, ?, 1, ?, ?) ON CONFLICT DO NOTHING RETURNING *
   `).bind(novoId(), email, nome, sub, agora, agora).first()
-  if (!nova) throw new Falha(409, 'Tente entrar de novo.')
+  if (!nova) throw recusa('repetir', 'Tente entrar de novo.')
   return { linha: nova, senhaRemovida: false }
 }
 

@@ -278,7 +278,7 @@ export class SessaoFluxos extends DurableObject {
     } catch (erro) {
       const status = erro instanceof Falha ? erro.status : 502
       console.warn(JSON.stringify({ evento: 'login_recusado', status }))
-      return voltar(status === 403 ? 'permissao' : status === 409 ? 'outra' : 'falhou')
+      return voltar(erro?.aviso ?? (status === 403 ? 'permissao' : 'falhou'))
     }
   }
 

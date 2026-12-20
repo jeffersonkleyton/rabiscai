@@ -39,6 +39,7 @@ const avisos: Record<string, string> = {
   ok: 'Google Drive conectado. Novos fluxos serão salvos na pasta Fluxos.',
   senha: 'Você entrou com o Google e apagamos a senha antiga desta conta. Para usar senha de novo, peça uma nova em "Esqueci minha senha".',
   outra: 'Este e-mail já está ligado a outra conta Google.',
+  repetir: 'Não deu para concluir o login com o Google. Tente de novo.',
   expirou: 'A tentativa de login expirou. Entre novamente.',
   cancelado: 'Login cancelado. O rascunho continua disponível nesta sessão.',
   permissao: 'Autorize o acesso aos arquivos do Rabiscaí e confira se a API do Drive está ativa.',
