@@ -37,7 +37,7 @@ const estreita = matchMedia('(max-width: 860px)');
 const retorno = new URLSearchParams(location.search).get('google');
 const avisos: Record<string, string> = {
   ok: 'Google Drive conectado. Novos fluxos serão salvos na pasta Fluxos.',
-  senha: 'Você entrou com o Google. A senha antiga desta conta foi apagada. Para usar senha, peça uma nova em "Esqueci minha senha".',
+  senha: 'Você entrou com o Google e apagamos a senha antiga desta conta. Para usar senha de novo, peça uma nova em "Esqueci minha senha".',
   outra: 'Este e-mail já está ligado a outra conta Google.',
   expirou: 'A tentativa de login expirou. Entre novamente.',
   cancelado: 'Login cancelado. O rascunho continua disponível nesta sessão.',

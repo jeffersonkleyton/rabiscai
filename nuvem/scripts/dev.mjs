@@ -21,7 +21,7 @@ if (existsSync(cliente)) {
 }
 
 execFileSync('npx', ['cf', 'd1', 'migrations', 'apply', D1_LOCAL, '--local', '-m', 'development', '-q'], { cwd: pasta, stdio: 'inherit' })
-console.warn('Os e-mails não saem daqui: o terminal mostra o caminho do arquivo com o texto de cada um.')
+console.warn('Os e-mails não saem daqui. O terminal mostra o caminho do arquivo com o texto de cada um.')
 const servidor = spawn('npx', ['cf', 'dev'], { cwd: pasta, stdio: 'inherit' })
 servidor.on('exit', codigo => process.exit(codigo ?? 0))
 for (const sinal of ['SIGINT', 'SIGTERM']) process.on(sinal, () => servidor.kill(sinal))
