@@ -11,6 +11,21 @@ export const digest = async texto => Buffer.from(await crypto.subtle.digest('SHA
 export const iguais = (a, b) => typeof a === 'string' && typeof b === 'string' && a.length === b.length &&
   /^[A-Za-z0-9_-]+$/.test(b) && crypto.subtle.timingSafeEqual(Buffer.from(a), Buffer.from(b))
 
+// Um provedor costuma entregar uma rede /64 inteira a cada cliente IPv6. Contar por endereço deixaria
+// uma pessoa trocar de IP a cada tentativa. IPv4 dentro de IPv6 conta como o próprio IPv4.
+export function chaveDoLimite(ip) {
+  if (!ip) return 'sem-ip'
+  if (!ip.includes(':')) return ip
+  const endereco = ip.split('%')[0].toLowerCase()
+  const ipv4 = /:(\d{1,3}(?:\.\d{1,3}){3})$/.exec(endereco)
+  if (ipv4) return ipv4[1]
+  const partes = endereco.split('::').map(parte => parte ? parte.split(':') : [])
+  const [antes, depois] = partes
+  const grupos = depois ? [...antes, ...Array(Math.max(0, 8 - antes.length - depois.length)).fill('0'), ...depois] : antes
+  if (partes.length > 2 || grupos.length !== 8 || !grupos.every(g => /^[0-9a-f]{1,4}$/.test(g))) return ip
+  return grupos.slice(0, 4).map(g => Number.parseInt(g, 16).toString(16)).join(':') + '::/64'
+}
+
 export function acesso(req) {
   if (req.headers.has('Authorization')) {
     const m = /^Bearer ([\w-]{43})\.([\w-]{43})$/.exec(req.headers.get('Authorization'))

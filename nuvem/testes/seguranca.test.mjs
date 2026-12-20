@@ -21,3 +21,7 @@ test('IPv4 dentro de IPv6 vira o próprio IPv4', () => {
   assert.equal(chaveDoLimite('::ffff:203.0.113.7'), '203.0.113.7')
   assert.notEqual(chaveDoLimite('::ffff:203.0.113.8'), chaveDoLimite('::ffff:203.0.113.7'))
 })
+
+test('Endereço malformado não derruba o pedido', () => {
+  for (const ip of ['1::2::3', '1:2:3:4:5:6:7:8::9', '1:2:3', 'zz::1']) assert.equal(chaveDoLimite(ip), ip)
+})

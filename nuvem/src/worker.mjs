@@ -7,7 +7,7 @@ import { cadastrar, entrarComGoogle, entrarComSenha, geracaoAtual, pedirRedefini
 import { enviar, redefinicao } from './correio.mjs'
 import { atenderGaveta, CONTA, Gaveta, gavetaRemota, TEMPORARIO } from './gaveta.mjs'
 import { autorizar, clienteDrive, configurado, identificar } from './google.mjs'
-import { acesso, aleatorio, cookie, digest, DURACAO, iguais, lerCorpo, NOVO_ACESSO, origem as origemDe,
+import { acesso, aleatorio, chaveDoLimite, cookie, digest, DURACAO, iguais, lerCorpo, NOVO_ACESSO, origem as origemDe,
   proteger, recuperar, resposta } from './seguranca.mjs'
 
 const INICIAR = '/api/sessao'
@@ -59,7 +59,7 @@ async function rotear(req, env, ctx) {
     }
   }
   if (metodo !== 'GET' && req.headers.get('content-type')?.split(';')[0].trim() !== 'application/json') return resposta(undefined, 415)
-  if (LIMITADAS.test(pathname) && !(await env.LIMITE.limit({ key: req.headers.get('CF-Connecting-IP') ?? 'sem-ip' })).success) {
+  if (LIMITADAS.test(pathname) && !(await env.LIMITE.limit({ key: chaveDoLimite(req.headers.get('CF-Connecting-IP')) })).success) {
     return resposta({ erro: 'Muitas tentativas. Espere um minuto e tente de novo.' }, 429)
   }
   if (credencial) {
