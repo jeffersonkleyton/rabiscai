@@ -11,7 +11,7 @@ type Campo = 'nome' | 'email' | 'senha';
 const ETAPAS: Record<Etapa, { titulo: string; texto?: string; campos: Campo[]; botao: string; google?: boolean }> = {
   entrar: { titulo: 'Entrar no Rabiscaí', campos: ['email', 'senha'], botao: 'Entrar', google: true },
   cadastrar: { titulo: 'Criar sua conta', campos: ['nome', 'email', 'senha'], botao: 'Criar conta', google: true },
-  esqueci: { titulo: 'Esqueceu a senha?', texto: 'Enviamos um link para você criar uma nova.', campos: ['email'], botao: 'Enviar link' },
+  esqueci: { titulo: 'Esqueceu a senha?', texto: 'Vamos enviar um link para você criar uma nova senha.', campos: ['email'], botao: 'Enviar link' },
   enviado: {
     titulo: 'Confira seu e-mail', campos: [], botao: 'Voltar para entrar',
     texto: 'Se houver uma conta com este e-mail, você vai receber um link para criar uma nova senha. Ele vale por 1 hora.',
