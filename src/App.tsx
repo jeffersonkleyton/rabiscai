@@ -404,7 +404,7 @@ export function App() {
             <FolderOpen size={17}/>Abrir do computador
           </button>}
           {sessao?.web && !sessao.conta &&
-            <button className="entrar-inicio" disabled={ocupado} onClick={() => entrar()}><LogIn size={16}/>Entrar</button>}
+            <button className="entrar-inicio" disabled={ocupado} onClick={() => entrar()}><LogIn size={16}/>Fazer login</button>}
         </div>}
       {mensagem && <div className="aviso" role="status">{mensagem}
         {!desconectado && (aviso ? <button title="Dispensar" onClick={() => avisar('')}><X size={15}/></button> :

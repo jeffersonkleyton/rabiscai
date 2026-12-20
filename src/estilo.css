@@ -365,7 +365,8 @@ input::placeholder { color: #81808e; }
 .inicio-web { width: min(240px, 72%); margin-bottom: 6px; }
 .vazio:has(.inicio-web) { background: radial-gradient(circle, #d8d5cd 0.8px, transparent 1px) 0 0 / 20px 20px; }
 .vazio:has(.inicio-web) p { max-width: 330px; text-wrap: balance; color: #626170; }
-.entrar-inicio { display: none; }
+.entrar-inicio { display: flex; gap: 6px; align-items: center; font-size: 14px; font-weight: 600; color: #5139a6; padding: 8px 12px; }
+.conta .fazer-login { width: 100%; justify-content: center; gap: 8px; }
 .conta .privacidade { display: flex; margin: 10px auto 0; color: #655d79; font-size: 12px; }
 .conta .privacidade:hover { text-decoration: underline; }
 .mcp-web code { font-size: .92em; color: #59449d; }
@@ -376,7 +377,6 @@ input::placeholder { color: #81808e; }
 .chave-mcp button { background: var(--destaque-claro); color: #5139a6; padding: 8px 10px; font-weight: 600; font-size: 13px; }
 .dialogo footer .botao-primario:first-child:hover { background: #5b45bc; }
 @media (max-width: 860px) {
-  .entrar-inicio { display: flex; font-size: 13px; font-weight: 580; color: var(--tinta); padding: 8px; }
 }
 @media (max-width: 700px) {
   .editor:not(:has(.ia-area)) :is(.react-flow__panel.paleta, .react-flow__panel.editar-forma) { bottom: calc(18px + env(safe-area-inset-bottom)); }

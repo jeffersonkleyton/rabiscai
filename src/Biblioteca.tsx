@@ -174,7 +174,7 @@ export function Lateral({ biblioteca, sessao, modo, atual, aberta, ocupada, entr
         <div className="aviso-temporario"><History size={16}/><strong>Modo temporário</strong></div>
         {sessao.web ? <>
           <p>Rascunhos expiram após 12 horas sem uso. Entre para guardar o que você cria.</p>
-          <button className="google" onClick={entrar} disabled={ocupada}><LogIn size={17}/>Entrar</button>
+          <button className="botao-primario fazer-login" onClick={entrar} disabled={ocupada}><LogIn size={17}/>Fazer login</button>
           <button className="privacidade" onClick={() => contaWeb('privacidade')}>Como usamos seus dados</button>
         </> : <>
           <p>Salve no computador ou entre para usar o Google Drive.</p>
