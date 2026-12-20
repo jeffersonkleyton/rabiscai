@@ -197,12 +197,13 @@ export class SessaoFluxos extends DurableObject {
   }
 
   // Todo login e saída troca a chave do cookie. Os rascunhos da sessão continuam.
-  async #trocarConta(conta = null, identidade = null) {
-    const chave = aleatorio()
+  // No login com Google, `google` traz a chave nova e o Drive já conectado com ela.
+  async #trocarConta(conta = null, google = null) {
+    const chave = google?.chave ?? aleatorio()
     const prova = await digest(chave)
-    const drive = identidade && await this.#conectar(chave, identidade)
-    if (identidade) identidade.link = drive.link
-    const dados = identidade && await proteger(chave, identidade, 'google')
+    const drive = google?.drive
+    if (google) google.identidade.link = drive.link
+    const dados = google && await proteger(chave, google.identidade, 'google')
     this.ctx.storage.transactionSync(() => {
       this.kv.delete('mcp')
       this.kv.delete('aberto')
@@ -268,8 +269,11 @@ export class SessaoFluxos extends DurableObject {
     if (params.has('error') || !params.get('code')) return voltar('cancelado')
     try {
       const identidade = await identificar(this.env, login, params.get('code'))
+      // O Drive conecta antes de mexer na conta. Se ele falhar, a senha e o aviso de que ela saiu continuam.
+      const chave = aleatorio()
+      const drive = await this.#conectar(chave, identidade)
       const { linha, senhaRemovida } = await entrarComGoogle(this.env.USUARIOS, identidade)
-      const chave = await this.#trocarConta(resumoConta(linha, 'google'), identidade)
+      await this.#trocarConta(resumoConta(linha, 'google'), { chave, identidade, drive })
       return voltar(senhaRemovida ? 'senha' : 'ok', { 'Set-Cookie': cookie(cred.id, chave) })
     } catch (erro) {
       const status = erro instanceof Falha ? erro.status : 502
