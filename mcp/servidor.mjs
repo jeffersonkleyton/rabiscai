@@ -4,6 +4,8 @@ import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js'
 import * as z from 'zod';
 import { buscarIcones, categorias, colecoes } from '../src/simbolos/busca.ts';
 import { iconeValido } from '../src/simbolos/validar.ts';
+import { LIMITES_MAPA, montarMapa } from '../src/operacoes.ts';
+import { TIPOS_QUADRO, TIPO_IDS } from '../src/tipos.ts';
 
 const capivara = process.argv.includes('--capivara');
 const site = 'https://fluxos.prismapps.com.br';
@@ -72,7 +74,7 @@ function descrever(q) {
     return `- ${e.id}: ${e.source} -> ${e.target}${extras ? ` ${extras}` : ''}`;
   });
   return [
-    `Quadro "${q.nome}" (id ${q.id})`,
+    `Quadro "${q.nome}" (id ${q.id}) · ${TIPOS_QUADRO[q.tipo ?? 'fluxo'].nome}`,
     `Formas (${formas.length}): id | forma | cor | ícone | texto | posição e tamanho`,
     ...(formas.length ? formas : ['(nenhuma)']),
     `Setas (${setas.length}):`,
@@ -146,8 +148,18 @@ const operacao = z.discriminatedUnion('tipo', [
   z.object({ tipo: z.literal('organizar'), direcao: z.enum(['baixo', 'direita']).optional() }),
 ]);
 
-const servidor = new McpServer({ name: 'fluxos', version: '0.4.0' }, {
-  instructions: capivara ? 'Ao desenhar, use criar_quadro e montar_fluxo. Mostre o quadro com mostrar_quadro ao concluir, inclusive depois de uma aprovação. Os quadros ficam na pasta da equipe. A referência entre colchetes é do painel, não a copie para o chat.' : undefined,
+const ramo = z.object({
+  texto: z.string().min(1).max(200),
+  icone: icone.optional(),
+  cor: cor.optional().describe('sem cor, o ramo de primeiro nível ganha a próxima da paleta e os filhos herdam a do pai'),
+  get filhos() { return z.array(ramo).max(LIMITES_MAPA.formas).optional(); },
+});
+
+const escolha = 'O Rabiscaí tem dois tipos de quadro. Fluxograma (montar_fluxo): etapas em ordem, decisões, processos, sistemas, quem faz o quê. ' +
+  'Mapa mental (montar_mapa): um tema central que se abre em ideias e subtópicos, sem ordem nem condições, como brainstorm, resumo de um assunto, plano de estudo ou pauta. ' +
+  'Se há sequência ou decisão, use fluxograma. Para mexer num mapa existente use aplicar (criar_forma com ligar_de e depois organizar).';
+const servidor = new McpServer({ name: 'fluxos', version: '0.5.0' }, {
+  instructions: escolha + (capivara ? ' Ao desenhar, use criar_quadro e montar_fluxo ou montar_mapa. Mostre o quadro com mostrar_quadro ao concluir, inclusive depois de uma aprovação. Os quadros ficam na pasta da equipe. A referência entre colchetes é do painel, não a copie para o chat.' : ''),
 });
 
 servidor.registerTool('buscar_icones', {
@@ -173,7 +185,7 @@ servidor.registerTool(
     const [lista, aberto] = await Promise.all([chamar('/api/quadros'), chamar('/api/aberto')]);
     if (!lista.length) return texto('Nenhum quadro ainda. Use criar_quadro.');
     return texto(
-      lista.map((q) => `- ${q.id} | ${q.nome} | ${q.armazenamento}${q.pastaId ? ' | pasta ' + q.pastaId : ''}${q.id === aberto.quadroId ? ' (aberto na tela)' : ''}`).join('\n'),
+      lista.map((q) => `- ${q.id} | ${q.nome} | ${TIPOS_QUADRO[q.tipo ?? 'fluxo'].nome} | ${q.armazenamento}${q.pastaId ? ' | pasta ' + q.pastaId : ''}${q.id === aberto.quadroId ? ' (aberto na tela)' : ''}`).join('\n'),
     );
   }),
 );
@@ -195,11 +207,11 @@ servidor.registerTool(
 servidor.registerTool(
   'criar_quadro',
   {
-    description: 'Cria um quadro vazio e, por padrão, abre na tela.' + concluir,
-    inputSchema: { nome: z.string(), abrir: z.boolean().optional(), pasta_id: quadroId.optional() },
+    description: 'Cria um quadro vazio e, por padrão, abre na tela. tipo mapa cria um mapa mental; o padrão é fluxograma.' + concluir,
+    inputSchema: { nome: z.string(), abrir: z.boolean().optional(), pasta_id: quadroId.optional(), tipo: z.enum(TIPO_IDS).optional() },
   },
-  seguro(async ({ nome, abrir, pasta_id }) => {
-    const q = await chamar('/api/quadros', { method: 'POST', body: JSON.stringify({ nome, abrir: abrir ?? true, pastaId: pasta_id }) });
+  seguro(async ({ nome, abrir, pasta_id, tipo }) => {
+    const q = await chamar('/api/quadros', { method: 'POST', body: JSON.stringify({ nome, tipo, abrir: abrir ?? true, pastaId: pasta_id }) });
     return texto((abrir === false ? '' : tela(q)) + `Quadro criado: ${q.id} ("${q.nome}") · ${q.armazenamento}`);
   }),
 );
@@ -256,6 +268,29 @@ servidor.registerTool(
 );
 
 servidor.registerTool(
+  'montar_mapa',
+  {
+    description:
+      `Monta um mapa mental inteiro: tema central no meio e ramos para os dois lados, com cores por ramo e layout automático. ` +
+      `Sem quadro_id cria um quadro novo e abre na tela. Num quadro de mapa que já tem conteúdo, substitui o mapa inteiro. ` +
+      `Recusa quadros de fluxograma com conteúdo. Até ${LIMITES_MAPA.niveis} níveis e ${LIMITES_MAPA.formas} formas. ` +
+      `Os ids criados são centro, r1, r2, r1-1, r1-2 e assim por diante.` + concluir,
+    inputSchema: {
+      quadro_id: quadroId.optional(),
+      centro: z.string().min(1).max(200).describe('tema central'),
+      ramos: z.array(ramo).min(1).max(LIMITES_MAPA.formas),
+    },
+  },
+  seguro(async ({ quadro_id, centro, ramos }) => {
+    const atuais = quadro_id ? (await chamar(`/api/quadros/${quadroId.parse(quadro_id)}`)).nodes.map((n) => n.id) : [];
+    const operacoes = montarMapa(centro, ramos, atuais);
+    const id = quadro_id ?? (await chamar('/api/quadros', { method: 'POST', body: JSON.stringify({ nome: centro, tipo: 'mapa', abrir: true }) })).id;
+    const r = await enviar(id, operacoes);
+    return texto(`Mapa mental no quadro ${id}. ` + resumoDeMudanca(r));
+  }),
+);
+
+servidor.registerTool(
   'aplicar',
   {
     description:
@@ -268,7 +303,7 @@ servidor.registerTool(
 servidor.registerTool(
   'organizar',
   {
-    description: 'Reorganiza todas as formas do quadro automaticamente, de cima para baixo ou da esquerda para a direita.' + concluir,
+    description: 'Reorganiza todas as formas do quadro automaticamente, de cima para baixo ou da esquerda para a direita. Num mapa mental, refaz o mapa em volta do tema central e ignora a direção.' + concluir,
     inputSchema: { quadro_id: quadroId, direcao: z.enum(['baixo', 'direita']).optional() },
   },
   seguro(async ({ quadro_id, direcao }) =>

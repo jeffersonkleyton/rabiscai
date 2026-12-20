@@ -229,7 +229,7 @@ test('MCP publica pelo WebSocket após salvar, permite rotação e bloqueia revo
   } finally { ws.close() }
 })
 
-test('As onze ferramentas do conector MCP funcionam com a sessão web autorizada', { timeout: 15000 }, async () => {
+test('As doze ferramentas do conector MCP funcionam com a sessão web autorizada', { timeout: 15000 }, async () => {
   const { createServer } = await import('node:http')
   const { once } = await import('node:events')
   const { Client } = await import('@modelcontextprotocol/sdk/client/index.js')
@@ -260,7 +260,7 @@ test('As onze ferramentas do conector MCP funcionam com a sessão web autorizada
       command: process.execPath, args: ['--import', './testes/mcp-ponte.mjs', '../mcp/servidor.mjs'],
       env: { PONTE_FLUXOS: 'http://127.0.0.1:' + ponte.address().port, FLUXOS_URL: site, FLUXOS_MCP_TOKEN: token },
     }))
-    assert.equal((await cliente.listTools()).tools.length, 11)
+    assert.equal((await cliente.listTools()).tools.length, 12)
     const busca = JSON.parse(await rodar('buscar_icones', { termo: 'enxame', limite: 2 }))
     assert.equal(busca.icones[0].id, 'swarm')
     assert.equal(busca.icones.length, 2)
@@ -283,6 +283,13 @@ test('As onze ferramentas do conector MCP funcionam com a sessão web autorizada
     assert.match(await rodar('ler_quadro'), /swarm/)
     await rodar('aplicar', { quadro_id, operacoes: [{ tipo: 'editar_forma', id: 'b', icone: null }] })
     assert.doesNotMatch(await rodar('ler_quadro'), /swarm/)
+    const recusa = await cliente.callTool({ name: 'montar_mapa', arguments: { quadro_id, centro: 'X', ramos: [{ texto: 'y' }] } })
+    assert.match(recusa.content[0].text, /já tem um fluxograma/)
+    const mapaId = /quadro ([a-z0-9-]+)/.exec(await rodar('montar_mapa', { centro: 'Curso', ramos: [{ texto: 'Aulas', filhos: [{ texto: 'Vídeo' }] }, { texto: 'Alunos' }] }))[1]
+    const mapa = (await chamar('quadros/' + mapaId, cookie)).corpo
+    assert.equal(mapa.tipo, 'mapa')
+    assert.deepEqual(mapa.nodes.map(n => n.data.cor), ['branco', 'azul', 'azul', 'verde'])
+    assert.match(await rodar('listar_quadros'), /Curso \| mapa mental \| drive/)
     await chamar('mcp', cookie, null, {}, 'DELETE')
     const recusado = await cliente.callTool({ name: 'listar_quadros', arguments: {} })
     assert.equal(recusado.isError, true)

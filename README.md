@@ -4,13 +4,13 @@ Editor de fluxogramas com traço de rabisco, feito para trabalhar junto com agen
 
 **No ar:** [fluxos.prismapps.com.br](https://fluxos.prismapps.com.br) (dá para desenhar sem conta; o login com Google ainda está em modo de teste).
 
-> **English summary.** Rabiscaí is an AI-first, hand-drawn flowchart editor. Agents build diagrams through an MCP server (11 tools) and the canvas animates each change live. It runs locally (Vite + Node) and on Cloudflare Workers with Durable Objects for sessions and real-time sync, D1 for user accounts, and Google Drive for storage. It ships a 20k-icon library with bilingual search. Most of the code was written by AI coding agents under my direction; this README explains how.
+> **English summary.** Rabiscaí is an AI-first, hand-drawn flowchart and mind map editor. Agents build diagrams through an MCP server (12 tools) and the canvas animates each change live. It runs locally (Vite + Node) and on Cloudflare Workers with Durable Objects for sessions and real-time sync, D1 for user accounts, and Google Drive for storage. It ships a 20k-icon library with bilingual search. Most of the code was written by AI coding agents under my direction; this README explains how.
 
 ## Por que "AI-first"
 
 A IA não é um botão a mais no editor. O editor foi desenhado para ser operado por um agente desde o primeiro dia:
 
-- **MCP como interface principal.** Um servidor MCP expõe 11 ferramentas (`criar_quadro`, `montar_fluxo`, `aplicar`, `organizar`, `buscar_icones`, `ler_quadro`, `mostrar_quadro`, `listar_quadros`, `listar_pastas`, `criar_pasta`, `mover_quadro`). Qualquer cliente MCP (Claude Code, Codex, Claude Desktop…) consegue desenhar.
+- **MCP como interface principal.** Um servidor MCP expõe 12 ferramentas (`criar_quadro`, `montar_fluxo`, `montar_mapa`, `aplicar`, `organizar`, `buscar_icones`, `ler_quadro`, `mostrar_quadro`, `listar_quadros`, `listar_pastas`, `criar_pasta`, `mover_quadro`). Qualquer cliente MCP (Claude Code, Codex, Claude Desktop…) consegue desenhar.
 - **Operações em vez de pixels.** O agente descreve intenção ("etapa", "decisão", "liga A em B", "ícone de banco de dados") e o editor resolve posição, forma e roteamento das setas com layout automático (dagre).
 - **Construção ao vivo.** Cada mudança do agente é gravada primeiro e depois animada: a câmera vai até a área, as formas aparecem uma a uma e as setas são desenhadas. Se a aba estiver oculta, a animação toca quando você volta.
 - **Edição concorrente segura.** Toda escrita leva a revisão que o agente leu. Se você editou no meio do caminho, a escrita dele é recusada em vez de sobrescrever a sua.
@@ -20,6 +20,7 @@ A IA não é um botão a mais no editor. O editor foi desenhado para ser operado
 ## Funcionalidades
 
 - Formas, setas e textos com aparência de desenho à mão (Rough.js sobre React Flow).
+- Mapas mentais: tema central, ramos coloridos para os dois lados e galhos curvos. `Tab` cria um filho, `Enter` cria um irmão, `F2` edita e `Delete` apaga o ramo inteiro. O layout se refaz sozinho.
 - Biblioteca com **20.744 ícones** (Lucide, Tabler, Material Design Icons, Simple Icons e desenhos próprios), busca em português e inglês, carregados sob demanda em lotes.
 - Abrir e salvar no computador (`⌘O` / `⌘S`) com a File System Access API, detectando quando o arquivo mudou fora do editor.
 - Download em PNG e em JSON editável (`.fluxos.json`).
