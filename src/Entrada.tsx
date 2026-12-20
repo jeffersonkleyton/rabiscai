@@ -39,6 +39,7 @@ export function Entrada({ token, google, aviso, aoEntrar, entrarGoogle, semConta
   const [visivel, mostrar] = useState(false);
   const [erro, avisar] = useState(aviso);
   const [ocupado, ocupar] = useState(false);
+  const [destino, definirDestino] = useState('');
   const formulario = useRef<HTMLFormElement>(null);
   const id = useId();
   const { titulo, texto, campos, botao } = ETAPAS[etapa];
@@ -46,6 +47,13 @@ export function Entrada({ token, google, aviso, aoEntrar, entrarGoogle, semConta
   useEffect(() => {
     formulario.current?.querySelector<HTMLElement>('input, .botao-primario')?.focus();
   }, [etapa]);
+
+  useEffect(() => {
+    if (etapa !== 'redefinir' || !token) return;
+    let valido = true;
+    api.contaDoLink(token).then(c => { if (valido) definirDestino(c.email); }, falha => { if (valido) avisar(erroDe(falha)); });
+    return () => { valido = false; };
+  }, [etapa, token]);
 
   const ir = (proxima: Etapa) => { mudar(proxima); avisar(''); setSenha(''); mostrar(false); };
 
@@ -72,6 +80,7 @@ export function Entrada({ token, google, aviso, aoEntrar, entrarGoogle, semConta
       <div className="entrada-marca"><Simbolo/><span>Rabiscaí</span></div>
       <h1 id="entrada-titulo">{titulo}</h1>
       {texto && <p className="entrada-texto">{texto}</p>}
+      {etapa === 'redefinir' && destino && <p className="entrada-texto">para <strong>{destino}</strong></p>}
       {google && ETAPAS[etapa].google && <>
         <button type="button" className="google" disabled={ocupado} onClick={entrarGoogle}>
           <img src="/google.svg" width="17" height="17" alt=""/>Entrar com Google

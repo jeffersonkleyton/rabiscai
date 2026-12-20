@@ -11,6 +11,7 @@ const INTERVALO_LINK = 5 * 60_000
 
 export const INCORRETOS = 'E-mail ou senha incorretos.'
 export const LINK_INVALIDO = 'Este link expirou ou já foi usado.'
+export const OUTRA_CONTA = 'Este link é de outra conta. Saia da conta atual e abra o link de novo.'
 
 export function lerEmail(valor) {
   const email = typeof valor === 'string' ? valor.trim().normalize('NFC').toLowerCase() : ''
@@ -146,8 +147,19 @@ export async function pedirRedefinicao(db, valor) {
   return linha && { ...linha, token }
 }
 
+const lerToken = valor => typeof valor === 'string' && /^[\w-]{43}$/.test(valor) ? valor : null
+
+/** A conta de um link válido, sem gastar o link. */
+export async function contaDoLink(db, valor) {
+  const token = lerToken(valor)
+  const linha = token && await db.prepare('SELECT id, email FROM contas WHERE redefinicao = ? AND redefinicao_expira > ?')
+    .bind(await digest(token), Date.now()).first()
+  if (!linha) throw new Falha(400, LINK_INVALIDO)
+  return linha
+}
+
 export async function redefinir(db, dados) {
-  const token = typeof dados.token === 'string' && /^[\w-]{43}$/.test(dados.token) ? dados.token : null
+  const token = lerToken(dados.token)
   const senha = lerSenha(dados.senha)
   if (!token) throw new Falha(400, LINK_INVALIDO)
   const cifrada = await cifrarSenha(senha)

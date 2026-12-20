@@ -30,6 +30,8 @@ export const api = {
   entrarComSenha: (dados: Senha) => pedir<Sessao>('conta/entrar', 'POST', dados),
   esqueci: (email: string) => pedir('conta/esqueci', 'POST', { email }),
   redefinir: (token: string, senha: string) => pedir<Sessao>('conta/redefinir', 'POST', { token, senha }),
+  /** O e-mail da conta do link, sem gastar o link. */
+  contaDoLink: (token: string) => pedir<{ email: string }>('conta/link', 'POST', { token }),
   conectarMcp: () => pedir<{ token: string; expira: number }>('mcp', 'POST'),
   revogarMcp: () => pedir('mcp', 'DELETE'),
   listar: () => pedir<Biblioteca>('biblioteca'),

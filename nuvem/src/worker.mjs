@@ -3,7 +3,8 @@ import { Falha, ID } from '../../servidor/dados.ts'
 import { Drive } from '../../servidor/drive.ts'
 import { ErroOperacao } from '../../src/operacoes.ts'
 import { Biblioteca } from './biblioteca.mjs'
-import { cadastrar, entrarComGoogle, entrarComSenha, geracaoAtual, pedirRedefinicao, redefinir, resumoConta } from './contas.mjs'
+import { cadastrar, contaDoLink, entrarComGoogle, entrarComSenha, geracaoAtual, OUTRA_CONTA, pedirRedefinicao, redefinir,
+  resumoConta } from './contas.mjs'
 import { enviar, redefinicao } from './correio.mjs'
 import { atenderGaveta, CONTA, Gaveta, gavetaRemota, TEMPORARIO } from './gaveta.mjs'
 import { autorizar, clienteDrive, configurado, identificar } from './google.mjs'
@@ -15,7 +16,7 @@ const VOLTAR = '/api/google/retorno'
 const EVENTOS = '/api/eventos'
 const INVALIDA = 'A conexão MCP expirou. Gere outra chave no Rabiscaí.'
 const CONFERIR_CONTA = 60_000
-const LIMITADAS = /^\/api\/conta\/(?:cadastrar|entrar|esqueci|redefinir)$/
+const LIMITADAS = /^\/api\/conta\/(?:cadastrar|entrar|esqueci|link|redefinir)$/
 const vazio = () => resposta(undefined, 204)
 
 function falhar(erro) {
@@ -34,7 +35,7 @@ async function rotear(req, env, ctx) {
   if (pathname === '/healthz' && ['GET', 'HEAD'].includes(metodo)) {
     return resposta({ ok: true, google: configurado(env) })
   }
-  if (!/^\/api\/(sessao|biblioteca|aberto|eventos|mcp|google\/(?:entrar|retorno)|conta\/(?:cadastrar|entrar|sair|esqueci|redefinir)|(?:quadros|pastas)(?:\/[a-z0-9-]{1,64}(?:\/(?:mover|operacoes|mostrar|blocos))?)?)$/.test(pathname)) {
+  if (!/^\/api\/(sessao|biblioteca|aberto|eventos|mcp|google\/(?:entrar|retorno)|conta\/(?:cadastrar|entrar|sair|esqueci|link|redefinir)|(?:quadros|pastas)(?:\/[a-z0-9-]{1,64}(?:\/(?:mover|operacoes|mostrar|blocos))?)?)$/.test(pathname)) {
     return resposta(undefined, 404)
   }
   if (!['GET', 'PUT', 'POST', 'DELETE'].includes(metodo)) return resposta(undefined, 405)
@@ -245,7 +246,13 @@ export class SessaoFluxos extends DurableObject {
       }
       return resposta(undefined, 202)
     }
-    if (acao === 'redefinir') return this.#entrar(cred, resumoConta(await redefinir(db, dados), 'senha'))
+    if (acao === 'link') return resposta({ email: (await contaDoLink(db, dados.token)).email })
+    if (acao === 'redefinir') {
+      // Sem esta conferência, o link trocaria a conta aberta neste navegador sem aviso.
+      const atual = this.kv.get('conta')
+      if (atual && atual.id !== (await contaDoLink(db, dados.token)).id) throw new Falha(409, OUTRA_CONTA)
+      return this.#entrar(cred, resumoConta(await redefinir(db, dados), 'senha'))
+    }
     if (this.kv.get('conta')) throw new Falha(409, 'Saia da conta atual antes de entrar em outra.')
     const linha = acao === 'cadastrar' ? await cadastrar(db, dados) : await entrarComSenha(db, dados)
     return this.#entrar(cred, resumoConta(linha, 'senha'))

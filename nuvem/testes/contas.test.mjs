@@ -356,7 +356,8 @@ test('A tela de nova senha sabe de qual e-mail é o link sem gastá-lo', async (
     const l = await chamar('conta/link', await iniciar(), { token: ruim })
     assert.deepEqual([l.status, l.corpo.erro], [400, LINK_INVALIDO], String(ruim))
   }
-  assert.equal((await chamar('conta/link?token=' + token, await iniciar(), {})).status, 404)
+  const naUrl = await chamar('conta/link?token=' + token, await iniciar(), {})
+  assert.deepEqual([naUrl.status, naUrl.corpo.erro], [400, LINK_INVALIDO])
   const limite = { 'cf-connecting-ip': '198.51.100.40' }
   const status = []
   for (let i = 0; i < 11; i++) status.push((await chamar('conta/link', await iniciar(), { token }, limite)).status)
