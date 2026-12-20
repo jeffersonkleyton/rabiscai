@@ -33,6 +33,7 @@ export function provedor() {
     if (u.origin === 'https://openidconnect.googleapis.com' && u.pathname === '/v1/userinfo') return Response.json(perfil)
     const path = /^(\/upload)?\/drive\/v3\/files(?:\/([a-z0-9-]+))?$/.exec(u.pathname)
     if (u.origin !== 'https://www.googleapis.com' || !path) return falha(404)
+    if (perfil.driveFora) return falha(503)
     if (!arquivos.has(perfil.sub)) arquivos.set(perfil.sub, new Map())
     const drive = arquivos.get(perfil.sub)
     const id = path[2]

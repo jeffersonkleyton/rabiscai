@@ -303,3 +303,98 @@ test('O limite por IP vale para cadastro, login e recuperação', async () => {
   assert.equal((await chamar('conta/entrar', await iniciar(), { email: p.email, senha: p.senha })).status, 200)
   assert.equal((await chamar('conta/sair', await iniciar(), {}, mesmoIp)).status, 204)
 })
+
+test('Rajadas simultâneas de senhas erradas em sessões diferentes terminam com a conta bloqueada', async () => {
+  for (const tamanho of [6, 9]) {
+    const p = await cadastrar()
+    const sessoes = await Promise.all(Array.from({ length: tamanho }, () => iniciar()))
+    const respostas = await Promise.all(sessoes.map((s, i) => entrarComSenha(p.email, 'errada ' + i, s)))
+    assert.deepEqual(respostas.map(r => r.status), Array(tamanho).fill(401))
+    assert.ok((await conta(p.email)).bloqueio_ate > Date.now(), `rajada de ${tamanho} terminou sem bloqueio`)
+    const certa = await entrarComSenha(p.email, p.senha)
+    assert.deepEqual([certa.status, certa.corpo.erro, certa.cookie], [401, 'E-mail ou senha incorretos.', undefined])
+  }
+})
+
+test('No IPv6 o limite por IP vale para a rede /64 inteira', async () => {
+  const de = async ip => chamar('conta/esqueci', await iniciar(), { email: 'ninguem@example.test' }, { 'cf-connecting-ip': ip })
+  const status = []
+  for (let i = 1; i <= 10; i++) status.push((await de('2001:db8:7:a::' + i.toString(16))).status)
+  assert.ok(status.every(s => s !== 429), status.join())
+  assert.equal((await de('2001:0db8:0007:000a:ffff:ffff:ffff:ffff')).status, 429)
+  assert.equal((await de('2001:db8:7:b::1')).status, 202)
+})
+
+const LINK_INVALIDO = 'Este link expirou ou já foi usado.'
+const OUTRA_CONTA = 'Este link é de outra conta. Saia da conta atual e abra o link de novo.'
+
+test('Link de redefinição de outra conta é recusado e continua valendo depois de sair', async () => {
+  const a = await cadastrar(), b = await cadastrar()
+  await caixa()
+  assert.equal((await esqueci(b.email)).status, 202)
+  const token = tokenDe((await cartas(1))[0])
+  const recusado = await chamar('conta/redefinir', a.cookie, { token, senha: 'senha nova 123' })
+  assert.deepEqual([recusado.status, recusado.corpo.erro, recusado.cookie], [409, OUTRA_CONTA, undefined])
+  assert.equal((await chamar('sessao', a.cookie)).corpo.conta.email, a.email)
+  assert.ok((await conta(b.email)).redefinicao)
+  const saiu = (await chamar('conta/sair', a.cookie, {})).cookie
+  const r = await chamar('conta/redefinir', saiu, { token, senha: 'senha nova 123' })
+  assert.equal(r.status, 200)
+  assert.equal(r.corpo.conta.email, b.email)
+})
+
+test('A tela de nova senha sabe de qual e-mail é o link sem gastá-lo', async () => {
+  const p = await cadastrar()
+  await caixa()
+  await esqueci(p.email)
+  const token = tokenDe((await cartas(1))[0])
+  const r = await chamar('conta/link', await iniciar(), { token })
+  assert.deepEqual([r.status, r.corpo], [200, { email: p.email }])
+  assert.equal((await chamar('conta/link', p.cookie, { token })).corpo.email, p.email)
+  assert.ok((await conta(p.email)).redefinicao)
+  for (const ruim of ['A'.repeat(43), 'curto', 42, undefined]) {
+    const l = await chamar('conta/link', await iniciar(), { token: ruim })
+    assert.deepEqual([l.status, l.corpo.erro], [400, LINK_INVALIDO], String(ruim))
+  }
+  assert.equal((await chamar('conta/link?token=' + token, await iniciar(), {})).status, 404)
+  const limite = { 'cf-connecting-ip': '198.51.100.40' }
+  const status = []
+  for (let i = 0; i < 11; i++) status.push((await chamar('conta/link', await iniciar(), { token }, limite)).status)
+  assert.deepEqual(status.slice(-1), [429])
+  await db.prepare('UPDATE contas SET redefinicao_expira = ? WHERE email = ?').bind(Date.now() - 1, p.email).run()
+  const vencido = await chamar('conta/link', await iniciar(), { token })
+  assert.deepEqual([vencido.status, vencido.corpo.erro], [400, LINK_INVALIDO])
+})
+
+test('O e-mail de redefinição não leva o nome da conta', async () => {
+  const p = await cadastrar({ ...pessoa(), nome: 'Prêmio <b>liberado</b> em https://golpe.example.test' })
+  await caixa()
+  await esqueci(p.email)
+  const [carta] = await cartas(1)
+  for (const parte of ['Prêmio', 'liberado', 'golpe.example.test']) {
+    assert.ok(![carta.subject, carta.text, carta.html].some(t => t.includes(parte)), parte)
+  }
+  assert.match(carta.text, /#redefinir=[\w-]{43}/)
+})
+
+test('Se o Drive falha no login com Google, a conta fica como estava', async () => {
+  const p = await cadastrar()
+  const antes = await conta(p.email)
+  const g = { sub: 'id-drive-' + p.email, name: 'G', email: p.email, email_verified: true }
+  const r = await viaGoogle(await iniciar(), { ...g, driveFora: true })
+  assert.deepEqual([r.destino, r.cookie], ['/?google=falhou#/um', undefined])
+  assert.deepEqual(await conta(p.email), antes)
+  await entrar(await iniciar(), g, { nome: p.nome, email: p.email }, 'senha')
+})
+
+test('Uma corrida no login com Google pede para entrar de novo', async () => {
+  const g = perfil('corrida')
+  await db.prepare(`CREATE TRIGGER corrida BEFORE INSERT ON contas WHEN NEW.email = '${g.email}' BEGIN SELECT RAISE(IGNORE); END`).run()
+  try {
+    const r = await viaGoogle(await iniciar(), g)
+    assert.deepEqual([r.destino, r.cookie], ['/?google=repetir#/um', undefined])
+  } finally {
+    await db.prepare('DROP TRIGGER corrida').run()
+  }
+  await entrar(await iniciar(), g)
+})
