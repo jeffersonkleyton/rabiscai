@@ -3,10 +3,11 @@ import { Falha, ID } from '../../servidor/dados.ts'
 import { Drive } from '../../servidor/drive.ts'
 import { ErroOperacao } from '../../src/operacoes.ts'
 import { Biblioteca } from './biblioteca.mjs'
-import { cadastrar, entrarComGoogle, entrarComSenha, geracaoAtual, resumoConta } from './contas.mjs'
+import { cadastrar, entrarComGoogle, entrarComSenha, geracaoAtual, pedirRedefinicao, redefinir, resumoConta } from './contas.mjs'
+import { enviar, redefinicao } from './correio.mjs'
 import { atenderGaveta, CONTA, Gaveta, gavetaRemota, TEMPORARIO } from './gaveta.mjs'
 import { autorizar, clienteDrive, configurado, identificar } from './google.mjs'
-import { acesso, aleatorio, cookie, digest, DURACAO, iguais, lerCorpo, NOVO_ACESSO, ORIGEM,
+import { acesso, aleatorio, cookie, digest, DURACAO, iguais, lerCorpo, NOVO_ACESSO, origem as origemDe,
   proteger, recuperar, resposta } from './seguranca.mjs'
 
 const INICIAR = '/api/sessao'
@@ -14,6 +15,7 @@ const VOLTAR = '/api/google/retorno'
 const EVENTOS = '/api/eventos'
 const INVALIDA = 'A conexão MCP expirou. Gere outra chave no Rabiscaí.'
 const CONFERIR_CONTA = 60_000
+const LIMITADAS = /^\/api\/conta\/(?:cadastrar|entrar|esqueci|redefinir)$/
 const vazio = () => resposta(undefined, 204)
 
 function falhar(erro) {
@@ -26,12 +28,13 @@ function falhar(erro) {
 
 async function rotear(req, env, ctx) {
   const { pathname, origin } = new URL(req.url)
+  const ORIGEM = origemDe(env)
   if (origin !== ORIGEM) return resposta(undefined, 403)
   const metodo = req.method
   if (pathname === '/healthz' && ['GET', 'HEAD'].includes(metodo)) {
     return resposta({ ok: true, google: configurado(env) })
   }
-  if (!/^\/api\/(sessao|biblioteca|aberto|eventos|mcp|google\/(?:entrar|retorno)|conta\/(?:cadastrar|entrar|sair)|(?:quadros|pastas)(?:\/[a-z0-9-]{1,64}(?:\/(?:mover|operacoes|mostrar|blocos))?)?)$/.test(pathname)) {
+  if (!/^\/api\/(sessao|biblioteca|aberto|eventos|mcp|google\/(?:entrar|retorno)|conta\/(?:cadastrar|entrar|sair|esqueci|redefinir)|(?:quadros|pastas)(?:\/[a-z0-9-]{1,64}(?:\/(?:mover|operacoes|mostrar|blocos))?)?)$/.test(pathname)) {
     return resposta(undefined, 404)
   }
   if (!['GET', 'PUT', 'POST', 'DELETE'].includes(metodo)) return resposta(undefined, 405)
@@ -56,6 +59,9 @@ async function rotear(req, env, ctx) {
     }
   }
   if (metodo !== 'GET' && req.headers.get('content-type')?.split(';')[0].trim() !== 'application/json') return resposta(undefined, 415)
+  if (LIMITADAS.test(pathname) && !(await env.LIMITE.limit({ key: req.headers.get('CF-Connecting-IP') ?? 'sem-ip' })).success) {
+    return resposta({ erro: 'Muitas tentativas. Espere um minuto e tente de novo.' }, 429)
+  }
   if (credencial) {
     const sessao = ctx.exports.SessaoFluxos.getByName(credencial.id)
     const res = pathname === EVENTOS ? await sessao.fetch(req) : await sessao.atender(req)
@@ -230,6 +236,16 @@ export class SessaoFluxos extends DurableObject {
   async #conta(cred, acao, dados) {
     const db = this.env.USUARIOS
     if (acao === 'sair') return resposta(undefined, 204, { 'Set-Cookie': cookie(cred.id, await this.#trocarConta()) })
+    // A resposta é a mesma com ou sem conta, e o envio acontece depois dela.
+    if (acao === 'esqueci') {
+      const pedido = await pedirRedefinicao(db, dados.email)
+      if (pedido) {
+        const link = origemDe(this.env) + '/#redefinir=' + pedido.token
+        this.ctx.waitUntil(enviar(this.env, redefinicao({ ...pedido, link })))
+      }
+      return resposta(undefined, 202)
+    }
+    if (acao === 'redefinir') return this.#entrar(cred, resumoConta(await redefinir(db, dados), 'senha'))
     if (this.kv.get('conta')) throw new Falha(409, 'Saia da conta atual antes de entrar em outra.')
     const linha = acao === 'cadastrar' ? await cadastrar(db, dados) : await entrarComSenha(db, dados)
     return this.#entrar(cred, resumoConta(linha, 'senha'))

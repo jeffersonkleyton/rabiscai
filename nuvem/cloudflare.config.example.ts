@@ -16,6 +16,9 @@ export default defineConfig({
       USUARIOS: bindings.d1({ id: process.env.RABISCAI_D1_ID! }),
       GOOGLE_CLIENT_ID: bindings.secret(),
       GOOGLE_CLIENT_SECRET: bindings.secret(),
+      LIMITE: bindings.rateLimit({ namespace: process.env.RABISCAI_LIMITE_ID!, simple: { limit: 10, period: 60 } }),
+      EMAIL: bindings.sendEmail({ allowedSenderAddresses: [process.env.RABISCAI_EMAIL_REMETENTE!] }),
+      EMAIL_REMETENTE: bindings.text(process.env.RABISCAI_EMAIL_REMETENTE!),
     },
     exports: {
       SessaoFluxos: exports.durableObject({ storage: 'sqlite' }),

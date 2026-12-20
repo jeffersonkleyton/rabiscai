@@ -4,12 +4,22 @@ import { escopo } from './google-simulado.mjs'
 
 const perfil = nome => ({ sub: 'id-' + nome, name: nome, email: nome + '@example.test', email_verified: true })
 
+// Cada chamada vem de um IP diferente, para o limite por IP só valer onde o teste o fixa.
+const ip = () => '10.' + Array.from(crypto.getRandomValues(new Uint8Array(3))).join('.')
+
 export function cliente(mf, google) {
+  /** Mensagens enviadas desde a última leitura. `falhar` liga ou desliga a falha simulada. */
+  async function caixa(falhar) {
+    const correio = await mf.getWorker('correio')
+    const r = await correio.fetch('http://correio/', falhar === undefined ? {} : { method: 'PUT', body: falhar ? 'falhar' : '' })
+    return r.json()
+  }
+
   async function chamar(path, cookie, dados, extras = {}, method = dados ? 'POST' : 'GET') {
     const mcp = !!extras.authorization
     const r = await mf.dispatchFetch(site + '/api/' + path, {
       method, redirect: 'manual', headers: {
-        'x-origem': mcp ? 'mcp' : 'tela-teste', ...(cookie && { cookie }),
+        'x-origem': mcp ? 'mcp' : 'tela-teste', 'cf-connecting-ip': ip(), ...(cookie && { cookie }),
         ...(method !== 'GET' && { 'content-type': 'application/json', ...(!mcp && { origin: site }) }), ...extras,
       },
       body: dados ? JSON.stringify(dados) : undefined,
@@ -66,5 +76,5 @@ export function cliente(mf, google) {
     return r.cookie
   }
 
-  return { chamar, iniciar, autorizar, voltar, perfil, viaGoogle, entrar }
+  return { chamar, iniciar, autorizar, voltar, perfil, viaGoogle, entrar, caixa }
 }

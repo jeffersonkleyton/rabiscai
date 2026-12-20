@@ -1,7 +1,9 @@
 import { Buffer } from 'node:buffer'
 import { Falha } from '../../servidor/dados.ts'
 
-export const ORIGEM = 'https://fluxos.prismapps.com.br'
+const PRODUCAO = 'https://fluxos.prismapps.com.br'
+/** O endereço público vem da configuração. Sem ela, vale o de produção. */
+export const origem = env => env.ORIGEM || PRODUCAO
 export const DURACAO = 12 * 60 * 60 * 1000
 export const NOVO_ACESSO = 'A sessão expirou. Recarregue o Rabiscaí para continuar.'
 export const aleatorio = () => Buffer.from(crypto.getRandomValues(new Uint8Array(32))).toString('base64url')

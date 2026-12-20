@@ -1,8 +1,9 @@
 import { Falha } from '../../servidor/dados.ts'
-import { aleatorio, digest, ORIGEM } from './seguranca.mjs'
+import { aleatorio, digest, origem } from './seguranca.mjs'
 
 const DRIVE = 'https://www.googleapis.com/auth/drive.file'
-const RETORNO = ORIGEM + '/api/google/retorno'
+// Um cliente OAuth de computador só aceita a raiz do endereço de loopback. O app repassa o retorno.
+const redirecionar = env => env.GOOGLE_RETORNO || origem(env) + '/api/google/retorno'
 const expirou = () => new Falha(401, 'O acesso ao Drive expirou. Saia e entre de novo para continuar.')
 const opcoes = () => ({ signal: AbortSignal.timeout(18_000), redirect: 'manual' })
 export const configurado = env => Boolean(env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET)
@@ -13,7 +14,7 @@ export async function autorizar(env, destino) {
   const verificador = aleatorio()
   const retorno = typeof destino === 'string' && /^#\/[a-z0-9-]{1,64}$/.test(destino) ? destino : ''
   const params = new URLSearchParams({
-    client_id: env.GOOGLE_CLIENT_ID, redirect_uri: RETORNO, response_type: 'code',
+    client_id: env.GOOGLE_CLIENT_ID, redirect_uri: redirecionar(env), response_type: 'code',
     state: estado, scope: 'openid email profile ' + DRIVE, access_type: 'offline',
     prompt: 'select_account consent', code_challenge_method: 'S256', code_challenge: await digest(verificador),
   })
@@ -40,7 +41,7 @@ async function trocar(env, campos) {
 }
 
 export async function identificar(env, login, codigo) {
-  const tokens = await trocar(env, { grant_type: 'authorization_code', code: codigo, redirect_uri: RETORNO,
+  const tokens = await trocar(env, { grant_type: 'authorization_code', code: codigo, redirect_uri: redirecionar(env),
     code_verifier: login.verificador })
   const perfil = await fetch('https://openidconnect.googleapis.com/v1/userinfo', {
     ...opcoes(), headers: { Authorization: 'Bearer ' + tokens.acesso },

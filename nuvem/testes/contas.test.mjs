@@ -6,10 +6,10 @@ import { provedor } from './google-simulado.mjs'
 
 const google = provedor()
 const legado = { google_sub: 'id-legado', nome: 'Lia', email_verificado: 'Lia@Example.test', primeiro_acesso_em: '2026-12-01T10:00:00.000Z', ultimo_acesso_em: '2026-12-02T10:00:00.000Z' }
-const { mf, db } = await simular(google.handler, db => db.prepare(`INSERT INTO usuarios (google_sub, nome, email_verificado, primeiro_acesso_em, ultimo_acesso_em)
+const { mf, db, registros } = await simular(google.handler, db => db.prepare(`INSERT INTO usuarios (google_sub, nome, email_verificado, primeiro_acesso_em, ultimo_acesso_em)
   VALUES (?, ?, ?, ?, ?)`).bind(...Object.values(legado)).run())
 after(() => mf.dispose())
-const { chamar, iniciar, perfil, viaGoogle, entrar } = cliente(mf, google)
+const { chamar, iniciar, perfil, viaGoogle, entrar, caixa } = cliente(mf, google)
 
 let numero = 0
 const pessoa = () => ({ nome: 'Pessoa ' + ++numero, email: `pessoa${numero}@example.test`, senha: 'senha forte ' + numero })
@@ -203,4 +203,103 @@ test('Google liga uma conta confirmada, cria conta nova e recusa outro Google no
   await entrar(await iniciar(), nova)
   const linha = await conta(nova.email)
   assert.deepEqual([linha.email_confirmado, linha.senha, linha.google_sub], [1, null, nova.sub])
+})
+
+const esqueci = async email => chamar('conta/esqueci', await iniciar(), { email })
+async function cartas(quantas) {
+  for (let i = 0; i < 50; i++) {
+    const lidas = await caixa()
+    if (lidas.length >= quantas) return lidas
+    await new Promise(r => setTimeout(r, 20))
+  }
+  return []
+}
+const tokenDe = carta => /#redefinir=([\w-]{43})/.exec(carta.text)[1]
+
+test('Esqueci a senha responde igual para qualquer e-mail e envia um link de uso único', async () => {
+  const p = await cadastrar()
+  await caixa()
+  const respostas = [await esqueci(p.email), await esqueci('ninguem@example.test'), await esqueci('nem é e-mail')]
+  assert.deepEqual(respostas.map(r => [r.status, r.corpo]), [[202, ''], [202, ''], [202, '']])
+  const [carta, ...resto] = await cartas(1)
+  assert.equal(resto.length, 0)
+  assert.equal(carta.to, p.email)
+  assert.deepEqual(carta.from, { email: 'nao-responda@example.test', name: 'Rabiscaí' })
+  assert.match(carta.text, /https:\/\/fluxos\.prismapps\.com\.br\/#redefinir=[\w-]{43}/)
+  assert.match(carta.html, /href="https:\/\/fluxos\.prismapps\.com\.br\/#redefinir=/)
+  assert.match(carta.text, /1 hora/)
+  const token = tokenDe(carta)
+  const linha = await conta(p.email)
+  assert.notEqual(linha.redefinicao, token)
+  assert.ok(linha.redefinicao_expira > Date.now() + 59 * 60_000 && linha.redefinicao_expira <= Date.now() + 60 * 60_000)
+
+  assert.equal((await esqueci(p.email)).status, 202)
+  assert.deepEqual(await cartas(1), [])
+  assert.equal((await conta(p.email)).redefinicao, linha.redefinicao)
+
+  const outra = (await entrarComSenha(p.email, p.senha)).cookie
+  const curta = await chamar('conta/redefinir', await iniciar(), { token, senha: 'curta' })
+  assert.equal(curta.status, 400)
+  const r = await chamar('conta/redefinir', await iniciar(), { token, senha: 'senha nova 123' })
+  assert.equal(r.status, 200)
+  assert.equal(r.corpo.conta.email, p.email)
+  assert.ok(r.cookie)
+  const depois = await conta(p.email)
+  assert.deepEqual([depois.redefinicao, depois.redefinicao_expira, depois.email_confirmado, depois.geracao],
+    [null, null, 1, linha.geracao + 1])
+  const repetido = await chamar('conta/redefinir', await iniciar(), { token, senha: 'outra senha 456' })
+  assert.deepEqual([repetido.status, repetido.corpo.erro], [400, 'Este link expirou ou já foi usado.'])
+  assert.equal((await entrarComSenha(p.email, p.senha)).status, 401)
+  assert.equal((await entrarComSenha(p.email, 'senha nova 123')).status, 200)
+  assert.equal((await chamar('sessao', r.cookie)).corpo.conta.email, p.email)
+  for (const antiga of [outra, p.cookie]) {
+    await mf.unsafeEvictDurableObject('prisma-fluxos', 'SessaoFluxos', { name: antiga.split('=')[1].split('.')[0] })
+    assert.equal((await chamar('sessao', antiga)).corpo.conta, null)
+  }
+  assert.equal((await chamar('sessao', r.cookie)).corpo.conta.email, p.email)
+})
+
+test('O link expira em uma hora e a redefinição desfaz o bloqueio', async () => {
+  const p = await cadastrar()
+  await caixa()
+  for (let i = 0; i < 5; i++) await entrarComSenha(p.email, 'errada')
+  assert.equal((await esqueci(p.email)).status, 202)
+  const token = tokenDe((await cartas(1))[0])
+  await db.prepare('UPDATE contas SET redefinicao_expira = ? WHERE email = ?').bind(Date.now() - 1, p.email).run()
+  const vencido = await chamar('conta/redefinir', await iniciar(), { token, senha: 'senha nova 123' })
+  assert.deepEqual([vencido.status, vencido.corpo.erro], [400, 'Este link expirou ou já foi usado.'])
+  await db.prepare('UPDATE contas SET redefinicao_enviada_em = ? WHERE email = ?').bind(Date.now() - 5 * 60_000 - 1, p.email).run()
+  assert.equal((await esqueci(p.email)).status, 202)
+  const novo = tokenDe((await cartas(1))[0])
+  assert.notEqual(novo, token)
+  assert.equal((await chamar('conta/redefinir', await iniciar(), { token: novo, senha: 'senha nova 123' })).status, 200)
+  assert.equal((await entrarComSenha(p.email, 'senha nova 123')).status, 200)
+})
+
+test('Falha no envio não muda a resposta e o registro não tem dados pessoais', async () => {
+  const p = await cadastrar()
+  await caixa(true)
+  const inicio = registros.length
+  assert.equal((await esqueci(p.email)).status, 202)
+  for (let i = 0; i < 50 && !registros.slice(inicio).some(r => r.message.includes('email_falhou')); i++) await new Promise(r => setTimeout(r, 20))
+  await caixa(false)
+  assert.deepEqual(registros.slice(inicio).map(r => r.message), ['{"evento":"email_falhou","codigo":"E_DELIVERY_FAILED"}'])
+  assert.ok((await conta(p.email)).redefinicao)
+  assert.ok(!registros.some(r => /@example\.test|redefinir=|senha forte/.test(r.message)), JSON.stringify(registros))
+})
+
+test('O limite por IP vale para cadastro, login e recuperação', async () => {
+  const mesmoIp = { 'cf-connecting-ip': '203.0.113.7' }
+  const p = pessoa()
+  const respostas = []
+  for (let i = 0; i < 12; i++) {
+    const rota = ['conta/entrar', 'conta/esqueci', 'conta/cadastrar'][i % 3]
+    respostas.push((await chamar(rota, await iniciar(), p, mesmoIp)).status)
+  }
+  assert.ok(respostas.slice(0, 10).every(s => s !== 429), respostas.join())
+  assert.deepEqual(respostas.slice(10), [429, 429])
+  const r = await chamar('conta/entrar', await iniciar(), p, mesmoIp)
+  assert.equal(r.corpo.erro, 'Muitas tentativas. Espere um minuto e tente de novo.')
+  assert.equal((await chamar('conta/entrar', await iniciar(), { email: p.email, senha: p.senha })).status, 200)
+  assert.equal((await chamar('conta/sair', await iniciar(), {}, mesmoIp)).status, 204)
 })
