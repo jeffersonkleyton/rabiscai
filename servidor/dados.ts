@@ -1,6 +1,6 @@
 import { iconeValido } from '../src/simbolos/validar.ts';
 import { z } from 'zod';
-import { CORES, FORMA_IDS, LADOS, TIPO_IDS, ehDocumento, type CorId, type Quadro } from '../src/tipos.ts';
+import { CORES, ESPESSURA_IDS, FORMA_IDS, LADOS, LIMITES_TRACO, TINTA_IDS, TIPO_IDS, ehDocumento, type CorId, type Quadro } from '../src/tipos.ts';
 import { BLOCOS, CORES_BLOCO, ESTILOS_BLOCO, LIMITES_BLOCOS, PROPS_BLOCO, TIPOS_BLOCO, imagemSegura, linkSeguro, medirBlocos, type Prop } from '../src/blocos.ts';
 
 export const ID = /^[a-z0-9-]{1,64}$/;
@@ -24,6 +24,16 @@ const forma = z.object({
   data: z.object({
     texto, forma: z.enum(FORMA_IDS), cor: z.enum(Object.keys(CORES) as CorId[]),
     icone: z.string().max(96).refine(iconeValido).optional(),
+  }),
+});
+// Pontos de 0 a 1 dentro da caixa do nó, com a pressão da caneta.
+const fracao = z.number().min(0).max(1);
+const traco = z.object({
+  id, type: z.literal('traco'), position: ponto,
+  width: z.number().positive().max(100000), height: z.number().positive().max(100000),
+  data: z.object({
+    pontos: z.array(z.tuple([fracao, fracao, fracao])).min(1).max(LIMITES_TRACO.pontos),
+    cor: z.enum(TINTA_IDS), espessura: z.enum(ESPESSURA_IDS), marca: z.literal(true).optional(),
   }),
 });
 const seta = z.object({
@@ -97,7 +107,7 @@ const conteudo = z.object({
   nome: z.string().trim().max(180),
   tipo: z.enum(TIPO_IDS).optional(),
   viewport: ponto.extend({ zoom: z.number().min(0.01).max(10) }).optional(),
-  nodes: z.array(forma).max(3000), edges: z.array(seta).max(6000),
+  nodes: z.array(z.discriminatedUnion('type', [forma, traco])).max(3000), edges: z.array(seta).max(6000),
   blocos: z.unknown().optional(),
 });
 
@@ -114,10 +124,10 @@ export function validar(dados: unknown): Pick<Quadro, 'nome' | 'tipo' | 'nodes' 
   const { blocos, ...desenho } = r.data;
   if (blocos !== undefined) throw new Falha(400, 'Só documentos têm blocos de texto.');
   const { nodes, edges } = desenho;
-  const ids = new Set(nodes.map((n) => n.id));
-  if (ids.size !== nodes.length || new Set(edges.map((e) => e.id)).size !== edges.length ||
-      edges.some((e) => !ids.has(e.source) || !ids.has(e.target))) {
-    throw new Falha(400, 'O quadro contém itens repetidos ou setas sem destino.');
+  const formas = new Set(nodes.flatMap((n) => (n.type === 'forma' ? [n.id] : [])));
+  if (new Set(nodes.map((n) => n.id)).size !== nodes.length || new Set(edges.map((e) => e.id)).size !== edges.length ||
+      edges.some((e) => !formas.has(e.source) || !formas.has(e.target))) {
+    throw new Falha(400, 'O quadro contém itens repetidos ou setas sem forma nas pontas.');
   }
   if (Buffer.byteLength(JSON.stringify(desenho)) > MAX_BYTES) throw new Falha(413, 'O quadro ultrapassa 4 MB.');
   return { ...desenho, nome: desenho.nome || 'Sem título' };

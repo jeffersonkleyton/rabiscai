@@ -14,7 +14,9 @@ export const canonico = (v: unknown): string => JSON.stringify(v, (_, x) =>
 export function desenho({ nodes, edges, blocos }: Documento) {
   if (blocos) return canonico(blocos);
   return JSON.stringify([
-    nodes.map(n => [n.id, n.position.x, n.position.y, n.width, n.height, n.data.forma, n.data.cor, n.data.texto, n.data.icone]),
+    nodes.map(n => n.type === 'traco'
+      ? [n.id, n.position.x, n.position.y, n.width, n.height, 'traco', n.data.cor, n.data.espessura, !!n.data.marca, n.data.pontos]
+      : [n.id, n.position.x, n.position.y, n.width, n.height, n.data.forma, n.data.cor, n.data.texto, n.data.icone]),
     edges.map(e => [e.id, e.source, e.target, e.sourceHandle, e.targetHandle, e.data?.texto, !!e.data?.tracejada]),
   ]);
 }

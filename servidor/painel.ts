@@ -2,7 +2,8 @@ import { iconeDoPainel } from './simbolos.ts';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { modoDe } from '../src/modos.ts';
 import { desenharForma } from '../src/rabisco.ts';
-import { CORES, documento, ehDesenho, type Quadro, type QuadroDesenho } from '../src/tipos.ts';
+import { camada, contorno, corDe, desnormalizarPontos } from '../src/caneta/traco.ts';
+import { CORES, documento, ehDesenho, ehForma, type Quadro, type QuadroDesenho, type TracoNode } from '../src/tipos.ts';
 import { fluxo } from './eventos.ts';
 import { Falha, ID, validar } from './dados.ts';
 
@@ -13,14 +14,23 @@ const ativos = new Map<string, Painel>();
 const validade = 12 * 60 * 60 * 1000;
 const permitidos = new Set(['http://localhost:7360', 'http://127.0.0.1:7360']);
 
+// O traço à mão vai pronto, com o mesmo contorno da tela. O marca-texto leva a transparência na própria cor.
+const tracoDoPainel = ({ data, width, height }: TracoNode) => [{
+  d: contorno(desnormalizarPontos(data.pontos, width!, height!), data), stroke: 'none', strokeWidth: 0,
+  fill: corDe(data) + (data.marca ? '66' : ''),
+}];
+
 function cena(q: Painel['quadro']) {
-  const caixas = new Map(q.nodes.map((n) => [n.id, { x: n.position.x, y: n.position.y, w: n.width!, h: n.height! }]));
+  const so = q.nodes.filter(ehForma);
+  const caixas = new Map(so.map((n) => [n.id, { x: n.position.x, y: n.position.y, w: n.width!, h: n.height! }]));
   const pares = new Set(q.edges.map((e) => JSON.stringify([e.source, e.target])));
-  const formas = q.nodes.map(n => ({
+  // O painel desenha na ordem da lista, então ela segue as camadas da tela.
+  const emCamadas = [...q.nodes].sort((a, b) => camada(a) - camada(b));
+  const formas = emCamadas.map(n => ehForma(n) ? {
     id: n.id, tinta: CORES[n.data.cor].texto,
     tracos: [...desenharForma(n.data.forma, n.width!, n.height!, n.data.cor, n.id), ...iconeDoPainel(n)],
-  }));
-  const cores = new Map(q.nodes.map((n) => [n.id, n.data.cor]));
+  } : { id: n.id, tinta: corDe(n.data), tracos: tracoDoPainel(n) });
+  const cores = new Map(so.map((n) => [n.id, n.data.cor]));
   const { ligacao } = modoDe(q.tipo);
   const setas = q.edges.map(({ id, source, target, data }) => {
     const a = caixas.get(source)!;
@@ -32,7 +42,9 @@ function cena(q: Painel['quadro']) {
     });
     return { id, rotuloX, rotuloY, linha, ponta };
   });
-  return 'data: ' + JSON.stringify({ quadro: documento(q), formas, setas }) + '\n\n';
+  // O visualizador do Capivara exige texto em todo nó. O JSON editável que ele baixa volta pelo validador, que descarta esses campos.
+  const nodes = emCamadas.map((n) => (ehForma(n) ? n : { ...n, data: { ...n.data, texto: '', forma: 'traco' } }));
+  return 'data: ' + JSON.stringify({ quadro: { ...documento(q), nodes }, formas, setas }) + '\n\n';
 }
 
 export function publicar(ref: string, quadro: Quadro) {

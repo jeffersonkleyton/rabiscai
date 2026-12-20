@@ -20,7 +20,11 @@ import {
 } from '@xyflow/react';
 import { toPng } from 'html-to-image';
 import { api } from './api';
-import { ArrowDown, ArrowRight, Cloud, Image as IconeImagem, LayoutDashboard, Shapes } from 'lucide-react';
+import { ArrowDown, ArrowRight, Cloud, Eraser, Image as IconeImagem, LayoutDashboard, PenLine, Shapes } from 'lucide-react';
+import { BarraCaneta, pincelDe, usePincel } from './caneta/BarraCaneta';
+import { CaminhoVivo, TracoNo } from './caneta/TracoNo';
+import { camada, corDe, desnormalizarPontos, larguraDe, tocaTraco, tracoEmCaixa, type XY } from './caneta/traco';
+import { useCaneta, type Ferramenta } from './caneta/useCaneta';
 import { Menu } from './Controles';
 import type { Arquivos } from './arquivos';
 import { Downloads, baixar } from './Downloads';
@@ -52,19 +56,25 @@ import {
   FORMAS,
   FORMA_IDS,
   ehDesenho,
+  ehForma,
+  ehTraco,
   novoId,
   type CorId,
   type FormaData,
   type FormaId,
   type FormaNode,
   type Lado,
+  type No,
+  type Pincel,
   type QuadroDesenho,
   type QuadroResumo,
   type SetaEdge,
   type TipoDesenho,
+  type TracoData,
+  type TracoNode,
 } from './tipos';
 
-const tiposDeNo = { forma: FormaNo };
+const tiposDeNo = { forma: FormaNo, traco: TracoNo };
 const tiposDeAresta = { seta: SetaAresta };
 const DISTANCIA = 80;
 const DURACAO: Record<Passo['tipo'], number> = { mover: 520, forma: 280, seta: 160, mudar: 220 };
@@ -72,10 +82,10 @@ const DURACAO_MAXIMA = 8000;
 
 type CursorIa = { x: number; y: number; texto: string; visivel: boolean };
 
-type Estado = { nodes: FormaNode[]; edges: SetaEdge[]; tipo?: TipoDesenho };
+type Estado = { nodes: No[]; edges: SetaEdge[]; tipo?: TipoDesenho };
 export type ControleEditor = { salvar: () => Promise<boolean> };
 
-function serializar(nodes: FormaNode[], edges: SetaEdge[], tipo?: TipoDesenho) {
+function serializar(nodes: No[], edges: SetaEdge[], tipo?: TipoDesenho) {
   return JSON.stringify({
     tipo,
     nodes: nodes.map(({ selected, dragging, resizing, measured, ...no }) => no),
@@ -91,7 +101,7 @@ function digitando(alvo: EventTarget | null) {
 const formaDoVizinho = (forma: FormaId): FormaId =>
   forma === 'losango' || forma === 'texto' ? 'retangulo' : forma;
 
-const caixaDe = (n: FormaNode) => ({
+const caixaDe = (n: No) => ({
   x: n.position.x,
   y: n.position.y,
   w: n.measured?.width ?? n.width ?? 0,
@@ -100,10 +110,25 @@ const caixaDe = (n: FormaNode) => ({
 
 const novaSeta = (source: string, target: string): SetaEdge => ({ id: novoId(), type: 'seta', source, target, data: {} });
 
+// O React Flow desenha na ordem da lista; o zIndex põe os traços por cima das formas sem reordenar o quadro.
+const naTela = new WeakMap<No, No>();
+const comCamada = (n: No) => {
+  if (!ehTraco(n)) return n;
+  let visto = naTela.get(n);
+  if (!visto) naTela.set(n, visto = { ...n, zIndex: camada(n) });
+  return visto;
+};
+
+function tocou(n: TracoNode, a: XY, b: XY, raio: number) {
+  const w = n.width ?? 0, h = n.height ?? 0, { x, y } = n.position;
+  if (Math.max(a.x, b.x) < x - raio || Math.min(a.x, b.x) > x + w + raio || Math.max(a.y, b.y) < y - raio || Math.min(a.y, b.y) > y + h + raio) return false;
+  return tocaTraco(desnormalizarPontos(n.data.pontos, w, h, x, y), a, b, raio + larguraDe(n.data) / 2);
+}
+
 // A barra acompanha a seleção sem desaparecer atrás do cabeçalho ou sair pelas laterais.
-function SelecaoDesktop({ nos, children }: { nos: FormaNode[]; children: ReactNode }) {
+function SelecaoDesktop({ nos, children }: { nos: No[]; children: ReactNode }) {
   const { x, y, zoom } = useViewport();
-  const { getNodesBounds } = useReactFlow<FormaNode>();
+  const { getNodesBounds } = useReactFlow<No>();
   const limites = getNodesBounds(nos);
   const centro = x + (limites.x + limites.width / 2) * zoom;
   const topo = y + limites.y * zoom;
@@ -154,7 +179,8 @@ type Props = {
 };
 
 export function Editor({ quadro, ref, arquivos, iaLocal, driveDisponivel, resumo, onSalvo, pegarPendentes, aoErro, abrirDrive, recarregar, pegarComeco }: Props) {
-  const [nodes, setNodes, onNodesChange] = useNodesState<FormaNode>(quadro.nodes);
+  const [nodes, setNodes, onNodesChange] = useNodesState<No>(quadro.nodes);
+  const nodesNaTela = useMemo(() => nodes.map(comCamada), [nodes]);
   const [edges, setEdges, onEdgesChange] = useEdgesState<SetaEdge>(quadro.edges);
   const [nome, setNome] = useState(quadro.nome);
   const [tipo, setTipo] = useState(quadro.tipo);
@@ -166,7 +192,7 @@ export function Editor({ quadro, ref, arquivos, iaLocal, driveDisponivel, resumo
   const [compacto, compactar] = useState(innerWidth <= 700);
   const [recentes, setRecentes] = useState<ReadonlySet<string>>(new Set());
   const { screenToFlowPosition, getNodes, getEdges, getNode, deleteElements, getViewport, setViewport, setCenter, getZoom, fitBounds, getNodesBounds } = useReactFlow<
-    FormaNode,
+    No,
     SetaEdge
   >();
   const area = useRef<HTMLDivElement>(null);
@@ -177,6 +203,10 @@ export function Editor({ quadro, ref, arquivos, iaLocal, driveDisponivel, resumo
   }, []);
   const campoIa = useRef<HTMLInputElement>(null);
   const areaTransferencia = useRef<Estado | null>(null);
+  const [ferramenta, setFerramenta] = useState<Ferramenta | null>(null);
+  const ferramentaAtual = useRef(ferramenta);
+  ferramentaAtual.current = ferramenta;
+  const [pincel, mudarPincel] = usePincel();
 
   const serial = useMemo(() => serializar(nodes, edges, tipo), [nodes, edges, tipo]);
   const animando = useRef(false);
@@ -230,6 +260,8 @@ export function Editor({ quadro, ref, arquivos, iaLocal, driveDisponivel, resumo
 
   // Histórico: cada estado estável (250 ms sem mudança) vira um passo de desfazer.
   const historico = useRef({ passado: [] as string[], futuro: [] as string[], atual: serial });
+  // Uma passada de borracha é um passo de desfazer, mesmo que demore.
+  const apagando = useRef(false);
   const registrar = useCallback((s: string) => {
     const h = historico.current;
     if (s === h.atual) return;
@@ -239,7 +271,7 @@ export function Editor({ quadro, ref, arquivos, iaLocal, driveDisponivel, resumo
     h.futuro = [];
   }, []);
   useEffect(() => {
-    if (animando.current) return;
+    if (animando.current || apagando.current) return;
     const t = setTimeout(() => registrar(serial), 250);
     return () => clearTimeout(t);
   }, [serial, registrar]);
@@ -272,6 +304,43 @@ export function Editor({ quadro, ref, arquivos, iaLocal, driveDisponivel, resumo
     restaurar(proximo);
   }, [restaurar]);
 
+  // Caneta e borracha: cada traço é um nó e um passo de desfazer. A borracha leva o traço inteiro que tocar.
+  const caneta = useCaneta({
+    ferramenta: construindo ? null : ferramenta,
+    ponto: (e) => screenToFlowPosition({ x: e.clientX, y: e.clientY }, { snapToGrid: false }),
+    aceita: (alvo) => !!alvo.closest('.react-flow') && !alvo.closest('.react-flow__panel'),
+    aoTracar: (pontos) => {
+      const { caixa, pontos: relativos } = tracoEmCaixa(pontos, pincel, 0.5 / getZoom());
+      const no: TracoNode = {
+        id: novoId(), type: 'traco', position: { x: caixa.x, y: caixa.y }, width: caixa.w, height: caixa.h,
+        data: { ...pincel, pontos: relativos },
+      };
+      registrar(serializar(getNodes(), getEdges(), tipoAtual.current));
+      setNodes((ns) => [...ns, no]);
+    },
+    aoApagar: (a, b) => {
+      if (!apagando.current) {
+        apagando.current = true;
+        registrar(serializar(getNodes(), getEdges(), tipoAtual.current));
+      }
+      const raio = 9 / getZoom();
+      const ids = new Set(getNodes().filter((n) => ehTraco(n) && tocou(n, a, b, raio)).map((n) => n.id));
+      if (ids.size) setNodes((ns) => ns.filter((n) => !ids.has(n.id)));
+    },
+    aoFimApagar: () => {
+      apagando.current = false;
+      registrar(serializar(getNodes(), getEdges(), tipoAtual.current));
+    },
+  });
+  const escolherFerramenta = useCallback((f: Ferramenta | null) => {
+    setFerramenta(f);
+    if (!f) return;
+    setEditandoId(null);
+    mostrarSeletor(null);
+    setNodes((ns) => (ns.some((n) => n.selected) ? ns.map((n) => ({ ...n, selected: false })) : ns));
+    setEdges((es) => (es.some((e) => e.selected) ? es.map((e) => ({ ...e, selected: false })) : es));
+  }, [setNodes, setEdges]);
+
   // Mudanças que chegam de fora (MCP, IA, outra aba) são construídas na tela, peça por peça.
   const fila = useRef<Promise<void>>(Promise.resolve());
   const [nascendo, setNascendo] = useState<ReadonlySet<string>>(new Set());
@@ -295,7 +364,7 @@ export function Editor({ quadro, ref, arquivos, iaLocal, driveDisponivel, resumo
   );
 
   const enquadrarSeFora = useCallback(
-    (nos: FormaNode[], duracao: number) => {
+    (nos: No[], duracao: number) => {
       if (!nos.length) return;
       if (!area.current) return;
       const r = area.current.getBoundingClientRect();
@@ -311,7 +380,7 @@ export function Editor({ quadro, ref, arquivos, iaLocal, driveDisponivel, resumo
 
   /** Leva a câmera até onde a IA vai mexer, antes de começar a desenhar. */
   const puxarCamera = useCallback(
-    async (nos: FormaNode[]) => {
+    async (nos: No[]) => {
       if (!nos.length) return;
       if (!area.current) return;
       const r = area.current.getBoundingClientRect();
@@ -376,7 +445,7 @@ export function Editor({ quadro, ref, arquivos, iaLocal, driveDisponivel, resumo
       const tocados = new Set(idsTocados(ops));
       const alvos = final.nodes.filter((n) => tocados.has(n.id));
       // Uma falha de rede não deve impedir a aplicação de uma mudança já salva.
-      await Promise.all([puxarCamera(alvos), prepararIcones(alvos).catch(() => undefined)]);
+      await Promise.all([puxarCamera(alvos), prepararIcones(alvos.filter(ehForma)).catch(() => undefined)]);
 
       const passos = reduzido() ? [] : encenar(base, ops);
       const pesos = passos.map((p) => DURACAO[p.tipo]);
@@ -400,7 +469,7 @@ export function Editor({ quadro, ref, arquivos, iaLocal, driveDisponivel, resumo
         setNodes(r.nodes);
         setEdges(r.edges);
         setNome(r.nome);
-        const foco = r.nodes.find((n) => n.id === passo.foco);
+        const foco = r.nodes.filter(ehForma).find((n) => n.id === passo.foco);
         if (foco) {
           const c = caixaDe(foco);
           setCursorIa({ x: c.x + c.w - 8, y: c.y + c.h - 8, texto: foco.data.texto || (foco.data.icone && nomeBasico(foco.data.icone)) || '', visivel: true });
@@ -481,6 +550,7 @@ export function Editor({ quadro, ref, arquivos, iaLocal, driveDisponivel, resumo
         selected: true,
         data: { texto: inicio?.texto ?? '', forma, cor: cor ?? FORMAS[forma].cor, ...(icone && { icone }) },
       };
+      setFerramenta(null);
       setNodes((ns) => [...ns.map((n) => ({ ...n, selected: false })), no]);
       setEdges((es) => es.map((e) => ({ ...e, selected: false })));
       setEditandoId(icone ? null : no.id);
@@ -503,7 +573,7 @@ export function Editor({ quadro, ref, arquivos, iaLocal, driveDisponivel, resumo
   }, [pegarComeco, quadro.id, iniciar]);
 
   // O layout do modo refaz as posições e desliza como nas mudanças que chegam da IA.
-  const reorganizar = useCallback((ns: FormaNode[], es: SetaEdge[]) => {
+  const reorganizar = useCallback((ns: No[], es: SetaEdge[]) => {
     const base = { nome: '', nodes: ns, edges: es };
     const final = aplicar(base, REGRAS[tipoAtual.current ?? 'fluxo'].organizar(base)).nodes;
     setEdges(es);
@@ -553,7 +623,7 @@ export function Editor({ quadro, ref, arquivos, iaLocal, driveDisponivel, resumo
 
   const confirmarTexto = useCallback((id: string, texto: string) => {
     setEditandoId(null);
-    const ns = getNodes().map((n) => n.id !== id ? n : editarNo(n, {
+    const ns = getNodes().map((n) => n.id !== id || !ehForma(n) ? n : editarNo(n, {
       texto, ...(n.data.icone || modo.crescerComTexto ? crescerParaTexto(n, { texto }) : {}),
     }));
     if (modo.crescerComTexto) reorganizar(ns, getEdges());
@@ -564,7 +634,7 @@ export function Editor({ quadro, ref, arquivos, iaLocal, driveDisponivel, resumo
     (origemId: string, lado: Lado) => {
       if (modo.mais) return executar(modo.mais, origemId);
       const origem = getNode(origemId);
-      if (!origem || animando.current) return;
+      if (!origem || !ehForma(origem) || animando.current) return;
       const o = caixaDe(origem);
       const forma = formaDoVizinho(origem.data.forma);
       const { largura, altura } = FORMAS[forma];
@@ -610,7 +680,7 @@ export function Editor({ quadro, ref, arquivos, iaLocal, driveDisponivel, resumo
       const origemId = estado.fromNode.id;
       if (modo.mais) return executar(modo.mais, origemId);
       const alvo = getNodes().find((n) => {
-        if (n.id === origemId) return false;
+        if (n.id === origemId || !ehForma(n)) return false;
         const c = caixaDe(n);
         return ponto.x >= c.x && ponto.x <= c.x + c.w && ponto.y >= c.y && ponto.y <= c.y + c.h;
       });
@@ -619,7 +689,7 @@ export function Editor({ quadro, ref, arquivos, iaLocal, driveDisponivel, resumo
         return;
       }
       const origem = getNode(origemId);
-      const novo = criarNo(formaDoVizinho(origem?.data.forma ?? 'retangulo'), ponto);
+      const novo = criarNo(formaDoVizinho(origem && ehForma(origem) ? origem.data.forma : 'retangulo'), ponto);
       setEdges((es) => [...es, novaSeta(origemId, novo.id)]);
     },
     [screenToFlowPosition, getNodes, getNode, criarNo, setEdges, modo, executar],
@@ -627,12 +697,14 @@ export function Editor({ quadro, ref, arquivos, iaLocal, driveDisponivel, resumo
 
   // Seleção
   const nosSelecionados = nodes.filter((n) => n.selected);
+  const formasSelecionadas = nosSelecionados.filter(ehForma);
+  const tracosSelecionados = nosSelecionados.filter(ehTraco);
   const arestasSelecionadas = edges.filter((e) => e.selected);
 
   const mudarNos = (mudanca: { cor?: CorId; forma?: FormaId; icone?: string | null }, alvo?: string) => {
     registrar(serializar(getNodes(), getEdges(), tipo));
     setNodes(ns => ns.map(n => {
-      if (alvo ? n.id !== alvo : !n.selected) return n;
+      if (!ehForma(n) || (alvo ? n.id !== alvo : !n.selected)) return n;
       const ajuste = n.data.icone || mudanca.icone ? crescerParaTexto(n, mudanca) : {};
       return editarNo(n, { ...mudanca, ...ajuste });
     }));
@@ -660,12 +732,16 @@ export function Editor({ quadro, ref, arquivos, iaLocal, driveDisponivel, resumo
       if (!ponto) acompanhar(caixaDe(novo));
     }
   }
-  const atualIcone = nosSelecionados[0]?.data.icone;
-  const mesmoIcone = nosSelecionados.every(n => n.data.icone === atualIcone) ? atualIcone : undefined;
-  const comIcone = nosSelecionados.some(n => !!n.data.icone);
+  const atualIcone = formasSelecionadas[0]?.data.icone;
+  const mesmoIcone = formasSelecionadas.every(n => n.data.icone === atualIcone) ? atualIcone : undefined;
+  const comIcone = formasSelecionadas.some(n => !!n.data.icone);
   const acaoIcone = comIcone ? 'Trocar ícone' : 'Adicionar ícone';
-  const seletorADireita = seletor === 'forma' && nosSelecionados.length > 0 && !!area.current &&
-    getNodesBounds(nosSelecionados).x < centroDaTela().x;
+  const seletorADireita = seletor === 'forma' && formasSelecionadas.length > 0 && !!area.current &&
+    getNodesBounds(formasSelecionadas).x < centroDaTela().x;
+  const mudarTracos = (p: Pincel) => {
+    registrar(serializar(getNodes(), getEdges(), tipo));
+    setNodes(ns => ns.map(n => ehTraco(n) && n.selected ? { ...n, data: { pontos: n.data.pontos, ...p } } : n));
+  };
   const mudarArestas = (mudar: (e: SetaEdge) => SetaEdge) =>
     setEdges((es) => es.map((e) => (e.selected ? mudar(e) : e)));
   const apagarSelecao = useCallback(
@@ -746,14 +822,20 @@ export function Editor({ quadro, ref, arquivos, iaLocal, driveDisponivel, resumo
         }
       } else if (!mod && !e.altKey && (tecla === 'i' || tecla === '8')) {
         e.preventDefault();
+        setFerramenta(null);
         mostrarSeletor(getNodes().some(n => n.selected) ? 'forma' : 'solto');
+      } else if (!mod && !e.altKey && (tecla === 'p' || tecla === 'e')) {
+        e.preventDefault();
+        escolherFerramenta(tecla === 'p' ? 'caneta' : 'borracha');
+      } else if (e.key === 'Escape' && ferramentaAtual.current) {
+        escolherFerramenta(null);
       } else if (!mod && !e.altKey && /^[1-7]$/.test(e.key)) {
         criarNo(FORMA_IDS[Number(e.key) - 1], centroDaTela());
       }
     };
     window.addEventListener('keydown', teclas);
     return () => window.removeEventListener('keydown', teclas);
-  }, [desfazer, refazer, copiar, colar, criarNo, centroDaTela, getNodes, getEdges, setNodes, modo, executar, apagarRamos]);
+  }, [desfazer, refazer, copiar, colar, criarNo, centroDaTela, getNodes, getEdges, setNodes, modo, executar, apagarRamos, escolherFerramenta]);
 
   const aoSoltar = async (e: DragEvent) => {
     const icone = e.dataTransfer.getData(TIPO_ICONE);
@@ -773,7 +855,7 @@ export function Editor({ quadro, ref, arquivos, iaLocal, driveDisponivel, resumo
   };
 
   const aoClicarDuasVezes = (e: MouseEvent) => {
-    if (animando.current || !(e.target as Element).classList.contains('react-flow__pane')) return;
+    if (animando.current || ferramenta || !(e.target as Element).classList.contains('react-flow__pane')) return;
     criarNo('retangulo', screenToFlowPosition({ x: e.clientX, y: e.clientY }));
   };
 
@@ -782,7 +864,7 @@ export function Editor({ quadro, ref, arquivos, iaLocal, driveDisponivel, resumo
     if (!todos.length) return;
     setNodes((ns) => ns.map((n) => ({ ...n, selected: false })));
     setEdges((es) => es.map((e) => ({ ...e, selected: false })));
-    await Promise.all([document.fonts.ready, prepararIcones(todos)]);
+    await Promise.all([document.fonts.ready, prepararIcones(todos.filter(ehForma))]);
     const limites = getNodesBounds(todos);
     const escala = Math.min(1, 6200 / (Math.max(limites.width, limites.height) + 112));
     const largura = Math.ceil((limites.width + 112) * escala);
@@ -791,7 +873,7 @@ export function Editor({ quadro, ref, arquivos, iaLocal, driveDisponivel, resumo
     const alvo = area.current!.querySelector<HTMLElement>('.react-flow__viewport')!;
     await new Promise<void>(ok => requestAnimationFrame(() => requestAnimationFrame(() => ok())));
     // Nunca baixar uma versão silenciosamente incompleta se um arquivo falhou ao abrir.
-    if (alvo.querySelectorAll('.forma .simbolo-fluxo[data-icone]').length !== todos.filter(n => n.data.icone).length) {
+    if (alvo.querySelectorAll('.forma .simbolo-fluxo[data-icone]').length !== todos.filter(n => ehForma(n) && n.data.icone).length) {
       throw Error('Ainda há ícones pendentes.');
     }
     const url = await toPng(alvo, {
@@ -824,7 +906,13 @@ export function Editor({ quadro, ref, arquivos, iaLocal, driveDisponivel, resumo
   const vp = compacto ? undefined : quadro.viewport;
   const drive = resumo.armazenamento === 'drive';
 
-  const ferramentas = nosSelecionados.length > 0 && !editandoId && !construindo && (
+  const ferramentas = nosSelecionados.length > 0 && !editandoId && !construindo && (formasSelecionadas.length === 0 ? (
+    <div className="barra-flutuante barra-tracos">
+      <BarraCaneta pincel={pincelDe(tracosSelecionados[0].data)} mudar={mudarTracos}/>
+      <span className="divisor" />
+      <button title="Apagar" aria-label="Apagar" onClick={apagarSelecao}><IconeLixo /></button>
+    </div>
+  ) : (
     <div className="barra-flutuante">
       <button data-seletor="forma" title={acaoIcone + ' (I)'} aria-label={acaoIcone}
         className={'escolher-icone' + (comIcone ? ' ativa' : '')}
@@ -836,11 +924,11 @@ export function Editor({ quadro, ref, arquivos, iaLocal, driveDisponivel, resumo
       {(Object.keys(CORES) as CorId[]).map((cor) => (
         <button
           key={cor}
-          className={`amostra${nosSelecionados.every((n) => n.data.cor === cor) ? ' ativa' : ''}`}
+          className={`amostra${formasSelecionadas.every((n) => n.data.cor === cor) ? ' ativa' : ''}`}
           style={{ background: CORES[cor].fundo, borderColor: CORES[cor].borda }}
           title={CORES[cor].nome}
           aria-label={CORES[cor].nome}
-          aria-pressed={nosSelecionados.every(n => n.data.cor === cor)}
+          aria-pressed={formasSelecionadas.every(n => n.data.cor === cor)}
           onClick={() => mudarNos({ cor })}
         />
       ))}
@@ -848,10 +936,10 @@ export function Editor({ quadro, ref, arquivos, iaLocal, driveDisponivel, resumo
       {FORMA_IDS.map((forma) => (
         <button
           key={forma}
-          className={nosSelecionados.every((n) => n.data.forma === forma) ? 'ativa' : ''}
+          className={formasSelecionadas.every((n) => n.data.forma === forma) ? 'ativa' : ''}
           title={FORMAS[forma].nome}
           aria-label={'Transformar em ' + FORMAS[forma].nome}
-          aria-pressed={nosSelecionados.every(n => n.data.forma === forma)}
+          aria-pressed={formasSelecionadas.every(n => n.data.forma === forma)}
           onClick={() => mudarNos({ forma })}
         >
           <IconeForma forma={forma} />
@@ -862,14 +950,17 @@ export function Editor({ quadro, ref, arquivos, iaLocal, driveDisponivel, resumo
         <IconeLixo />
       </button>
     </div>
-  );
+  ));
+  const desenhando = !!ferramenta && !construindo;
 
   return (
     <EditorCtx.Provider value={ctx}>
-      <div className={'editor modo-' + (tipo ?? 'fluxo')} ref={area} onDoubleClick={aoClicarDuasVezes}>
+      <div className={'editor modo-' + (tipo ?? 'fluxo') + (desenhando ? ' com-' + ferramenta : '')} ref={area} onDoubleClick={aoClicarDuasVezes}
+        onPointerDownCapture={caneta.eventos.onPointerDown} onPointerMove={caneta.eventos.onPointerMove}
+        onPointerUp={caneta.eventos.onPointerUp} onPointerCancel={caneta.eventos.onPointerCancel}>
         <ReactFlow
           className={construindo ? "em-construcao" : undefined}
-          nodes={nodes}
+          nodes={nodesNaTela}
           edges={edges}
           onNodesChange={onNodesChange}
           onEdgesChange={onEdgesChange}
@@ -889,11 +980,11 @@ export function Editor({ quadro, ref, arquivos, iaLocal, driveDisponivel, resumo
           snapGrid={[8, 8]}
           zoomOnDoubleClick={false}
           panOnScroll
-          selectionOnDrag={!compacto && !construindo}
-          nodesDraggable={!construindo}
-          nodesConnectable={!construindo}
-          elementsSelectable={!construindo}
-          panOnDrag={compacto ? true : [1, 2]}
+          selectionOnDrag={!compacto && !construindo && !desenhando}
+          nodesDraggable={!construindo && !desenhando}
+          nodesConnectable={!construindo && !desenhando}
+          elementsSelectable={!construindo && !desenhando}
+          panOnDrag={compacto && !desenhando ? true : [1, 2]}
           selectionMode={SelectionMode.Partial}
           deleteKeyCode={construindo || seletor || modo.teclas.Delete ? null : ['Backspace', 'Delete']}
           forceColorMode="light"
@@ -905,7 +996,7 @@ export function Editor({ quadro, ref, arquivos, iaLocal, driveDisponivel, resumo
             style={{ width: 142, height: 92 }}
             pannable
             zoomable
-            nodeColor={(n) => CORES[(n.data as FormaData).cor].borda}
+            nodeColor={(n) => (n.type === 'traco' ? corDe(n.data as TracoData) : CORES[(n.data as FormaData).cor].borda)}
             maskColor="rgba(246, 244, 238, 0.7)"
           />}
 
@@ -969,7 +1060,25 @@ export function Editor({ quadro, ref, arquivos, iaLocal, driveDisponivel, resumo
               onClick={() => mostrarSeletor(seletor === 'solto' ? null : 'solto')}>
               <Shapes size={21}/>
             </button>
+            <span className="linha-paleta"/>
+            <button className="ferramenta-caneta" aria-label="Caneta" data-dica="Caneta  ∙  P" title="Caneta (P)" aria-keyshortcuts="P"
+              aria-pressed={ferramenta === 'caneta'} disabled={construindo}
+              onClick={() => escolherFerramenta(ferramenta === 'caneta' ? null : 'caneta')}>
+              <PenLine size={20}/>
+            </button>
+            <button className="ferramenta-caneta" aria-label="Borracha" data-dica="Borracha  ∙  E" title="Borracha (E)" aria-keyshortcuts="E"
+              aria-pressed={ferramenta === 'borracha'} disabled={construindo}
+              onClick={() => escolherFerramenta(ferramenta === 'borracha' ? null : 'borracha')}>
+              <Eraser size={20}/>
+            </button>
+            {ferramenta === 'caneta' && !construindo && <div className="barra-flutuante pilula-caneta">
+              <BarraCaneta pincel={pincel} mudar={mudarPincel}/>
+            </div>}
           </Panel>
+
+          {desenhando && ferramenta === 'caneta' && <ViewportPortal>
+            <svg className="traco-vivo" width="1" height="1"><CaminhoVivo vivo={caneta.vivo} pincel={pincel}/></svg>
+          </ViewportPortal>}
 
           {cursorIa && (
             <ViewportPortal>

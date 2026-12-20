@@ -11,7 +11,7 @@ import {
 } from '@xyflow/react';
 import { useEditor } from './contexto';
 import { Editavel } from './Editavel';
-import type { FormaNode, SetaEdge } from './tipos';
+import { ehForma, type FormaNode, type No, type SetaEdge } from './tipos';
 
 import type { Caixa } from './geometria';
 
@@ -29,13 +29,13 @@ export function SetaAresta({ id, source, target, data, selected }: EdgeProps<Set
   const nova = nascendo.has(id);
   const { updateEdgeData } = useReactFlow();
   const editando = editandoId === id;
-  const nos = useNodes<FormaNode>();
+  const nos = useNodes<No>();
   const temIda = useEdges<SetaEdge>().some((e) => e.source === target && e.target === source);
 
   const geometria = useMemo(() => {
     if (!origem || !destino) return null;
     const outras = nos
-      .filter((n) => n.id !== source && n.id !== target)
+      .filter((n) => ehForma(n) && n.id !== source && n.id !== target)
       .map((n) => ({ x: n.position.x, y: n.position.y, w: n.measured?.width ?? n.width ?? 0, h: n.measured?.height ?? n.height ?? 0 }));
     return modo.ligacao({
       a: caixa(origem), b: caixa(destino), outras, temIda, id,

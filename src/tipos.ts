@@ -31,6 +31,37 @@ export const OPOSTO: Record<Lado, Lado> = { top: 'bottom', bottom: 'top', left: 
 export type FormaData = { texto: string; forma: FormaId; cor: CorId; icone?: string };
 export type FormaNode = Node<FormaData, 'forma'>;
 
+// Caneta: uma tinta escura e as bordas pastel da paleta das formas.
+export const TINTAS = {
+  grafite: { nome: 'Grafite', cor: '#3b4150' },
+  azul: { nome: CORES.azul.nome, cor: CORES.azul.borda },
+  verde: { nome: CORES.verde.nome, cor: CORES.verde.borda },
+  amarelo: { nome: CORES.amarelo.nome, cor: CORES.amarelo.borda },
+  laranja: { nome: CORES.laranja.nome, cor: CORES.laranja.borda },
+  rosa: { nome: CORES.rosa.nome, cor: CORES.rosa.borda },
+  lilas: { nome: CORES.lilas.nome, cor: CORES.lilas.borda },
+} as const satisfies Record<string, { nome: string; cor: string }>;
+export type TintaId = keyof typeof TINTAS;
+export const TINTA_IDS = Object.keys(TINTAS) as TintaId[];
+export const ESPESSURAS = {
+  fina: { nome: 'Fino', largura: 3 },
+  media: { nome: 'Médio', largura: 5.5 },
+  grossa: { nome: 'Grosso', largura: 9 },
+} as const;
+export type Espessura = keyof typeof ESPESSURAS;
+export const ESPESSURA_IDS = Object.keys(ESPESSURAS) as Espessura[];
+export const LIMITES_TRACO = { pontos: 4000 };
+
+export type Ponto = [x: number, y: number, pressao: number];
+/** O marca-texto é largo, translúcido e fica por baixo das formas. */
+export type Pincel = { cor: TintaId; espessura: Espessura; marca?: true };
+/** No quadro, os pontos vão de 0 a 1 dentro da caixa do nó; redimensionar o nó estica o traço. */
+export type TracoData = Pincel & { pontos: Ponto[] };
+export type TracoNode = Node<TracoData, 'traco'>;
+export type No = FormaNode | TracoNode;
+export const ehForma = (n: No): n is FormaNode => n.type === 'forma';
+export const ehTraco = (n: No): n is TracoNode => n.type === 'traco';
+
 export type SetaData = { texto?: string; tracejada?: boolean };
 export type SetaEdge = Edge<SetaData, 'seta'>;
 
@@ -69,7 +100,7 @@ export type Quadro = {
   pastaId?: string;
   versao?: string;
   tipo?: TipoQuadro;
-  nodes: FormaNode[];
+  nodes: No[];
   edges: SetaEdge[];
   viewport?: Viewport;
   /** Só em documentos. Quadros de desenho nunca têm blocos e documentos nunca têm formas. */

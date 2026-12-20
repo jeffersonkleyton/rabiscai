@@ -1,8 +1,9 @@
 import { iconeValido } from './simbolos/validar.ts';
 import dagre from '@dagrejs/dagre';
-import { CORES, CORES_RAMOS, FORMAS, TIPOS_QUADRO, ehDocumento, novoId, type CorId, type FormaId, type FormaNode, type SetaEdge, type TipoDesenho, type TipoQuadro } from './tipos.ts';
+import { CORES, CORES_RAMOS, FORMAS, TIPOS_QUADRO, ehDocumento, ehForma, novoId, type CorId, type FormaId, type FormaNode, type No, type SetaEdge, type TipoDesenho, type TipoQuadro } from './tipos.ts';
 
-export type Estado = { nome: string; nodes: FormaNode[]; edges: SetaEdge[]; tipo?: TipoQuadro };
+// Traços à mão também são nós, mas operações, layout e árvore do mapa só enxergam as formas.
+export type Estado = { nome: string; nodes: No[]; edges: SetaEdge[]; tipo?: TipoQuadro };
 
 // Operação já resolvida: todos os campos preenchidos, aplica igual no servidor e na tela.
 export type Op =
@@ -103,7 +104,7 @@ function tamanhoBase(forma: FormaId, texto: string) {
 
 type Caixa = { x: number; y: number; largura: number; altura: number };
 
-const caixaDe = (n: FormaNode): Caixa => ({
+const caixaDe = (n: No): Caixa => ({
   x: n.position.x,
   y: n.position.y,
   largura: n.width ?? n.measured?.width ?? 0,
@@ -129,13 +130,14 @@ export function organizar(estado: Estado, direcao: Direcao = 'baixo'): Op[] {
   const g = new dagre.graphlib.Graph();
   g.setGraph({ rankdir: direcao === 'baixo' ? 'TB' : 'LR', nodesep: 56, ranksep: 72, marginx: 0, marginy: 0 });
   g.setDefaultEdgeLabel(() => ({}));
-  for (const n of estado.nodes) {
+  const formas = estado.nodes.filter(ehForma);
+  for (const n of formas) {
     const c = caixaDe(n);
     g.setNode(n.id, { width: c.largura, height: c.altura });
   }
   for (const e of estado.edges) if (g.hasNode(e.source) && g.hasNode(e.target)) g.setEdge(e.source, e.target);
   dagre.layout(g);
-  return estado.nodes.map((n) => {
+  return formas.map((n) => {
     const p = g.node(n.id);
     const c = caixaDe(n);
     return { tipo: 'editar_forma', id: n.id, x: Math.round(p.x - c.largura / 2), y: Math.round(p.y - c.altura / 2) };
@@ -149,7 +151,9 @@ const GALHO_Y = 20;
  * Árvore do mapa mental. A raiz alcança mais formas, com desempate por menos setas de entrada.
  * Cada forma entra uma vez, pela primeira seta encontrada numa busca em largura; setas de volta ficam de fora.
  */
-export function arvoreMapa({ nodes, edges }: Estado) {
+export function arvoreMapa(estado: Estado) {
+  const { edges } = estado;
+  const nodes = estado.nodes.filter(ehForma);
   const saidas = new Map<string, string[]>(nodes.map((n) => [n.id, []]));
   const entradas = new Map<string, number>(nodes.map((n) => [n.id, 0]));
   for (const e of edges) {
@@ -200,10 +204,11 @@ export function proximaCor(usadas: readonly CorId[]): CorId {
 /** Ramos de primeiro nível ganham a próxima cor livre entre os irmãos. Os demais herdam a do pai. */
 export function corDoFilho(estado: Estado, paiId: string): CorId {
   const arvore = arvoreMapa(estado);
-  const pai = estado.nodes.find((n) => n.id === paiId);
+  const formas = estado.nodes.filter(ehForma);
+  const pai = formas.find((n) => n.id === paiId);
   if (!pai) return CORES_RAMOS[0];
   if (paiId !== arvore?.raiz) return pai.data.cor;
-  const cor = new Map(estado.nodes.map((n) => [n.id, n.data.cor]));
+  const cor = new Map(formas.map((n) => [n.id, n.data.cor]));
   return proximaCor(arvore.filhos.get(paiId)!.map((f) => cor.get(f)!));
 }
 
@@ -220,7 +225,7 @@ export function tamanhoRaiz(texto: string) {
 export function organizarMapa(estado: Estado): Op[] {
   const arvore = arvoreMapa(estado);
   if (!arvore) return [];
-  const caixas = new Map(estado.nodes.map((n) => [n.id, caixaDe(n)]));
+  const caixas = new Map(estado.nodes.filter(ehForma).map((n) => [n.id, caixaDe(n)]));
   const altura = new Map<string, number>();
   const bloco = (ids: string[]) => ids.reduce((s, f) => s + altura.get(f)!, 0) + GALHO_Y * Math.max(0, ids.length - 1);
   const medir = (id: string): number => {
@@ -327,7 +332,7 @@ export function normalizar(estado: Estado, entradas: OpEntrada[]): Op[] {
   regras(estado.tipo);
   const saida: Op[] = [];
   let atual = estado;
-  const existe = (id: string) => atual.nodes.some((n) => n.id === id);
+  const existe = (id: string) => atual.nodes.some((n) => n.id === id && ehForma(n));
   const pai = new Map<string, string>();
   for (const e of entradas) {
     if (e.tipo === 'ligar' && !pai.has(e.para)) pai.set(e.para, e.de);
@@ -349,14 +354,15 @@ export function normalizar(estado: Estado, entradas: OpEntrada[]): Op[] {
         if (!FORMAS[forma]) throw new ErroOperacao(`forma desconhecida: ${forma}`);
         if (e.cor && !CORES[e.cor]) throw new ErroOperacao(`cor desconhecida: ${e.cor}`);
         const id = e.id ?? novoId();
+        if (atual.nodes.some((n) => n.id === id && !ehForma(n))) throw new ErroOperacao(`o id ${id} é de um traço à mão; escolha outro`);
         const texto = e.texto ?? '';
         const tamanho = tamanhoPara(forma, texto, e.icone);
         const largura = e.largura ?? tamanho.largura;
         const altura = e.altura ?? tamanho.altura;
         let { x, y } = e;
         if (x === undefined || y === undefined) {
-          const outros = atual.nodes.filter((n) => n.id !== id).map(caixaDe);
-          const origem = atual.nodes.find((n) => n.id === (e.ligar_de ?? pai.get(id)));
+          const outros = atual.nodes.filter((n) => n.id !== id && ehForma(n)).map(caixaDe);
+          const origem = atual.nodes.find((n) => n.id === (e.ligar_de ?? pai.get(id)) && ehForma(n));
           let desejada: Caixa;
           if (origem) {
             const o = caixaDe(origem);
@@ -383,7 +389,7 @@ export function normalizar(estado: Estado, entradas: OpEntrada[]): Op[] {
         if (!existe(e.id)) throw new ErroOperacao(`forma inexistente: ${e.id}`);
         if (e.forma && !FORMAS[e.forma]) throw new ErroOperacao(`forma desconhecida: ${e.forma}`);
         if (e.cor && !CORES[e.cor]) throw new ErroOperacao(`cor desconhecida: ${e.cor}`);
-        empurrar({ ...e, ...crescerParaTexto(atual.nodes.find((n) => n.id === e.id)!, e) });
+        empurrar({ ...e, ...crescerParaTexto(atual.nodes.filter(ehForma).find((n) => n.id === e.id)!, e) });
         break;
       case 'ligar':
         if (!existe(e.de)) throw new ErroOperacao(`ligar: forma de origem inexistente: ${e.de}`);
@@ -400,7 +406,7 @@ export function normalizar(estado: Estado, entradas: OpEntrada[]): Op[] {
       case 'definir_tipo': {
         const antes = atual.tipo ?? 'fluxo';
         if (!Object.hasOwn(TIPOS_QUADRO, e.valor) || ehDocumento(e.valor)) throw new ErroOperacao(`tipo de quadro desconhecido: ${e.valor}`);
-        if (e.valor !== antes && atual.nodes.length) {
+        if (e.valor !== antes && atual.nodes.some(ehForma)) {
           throw new ErroOperacao(`Este quadro já tem um ${TIPOS_QUADRO[antes].nome}. Crie outro quadro para o ${TIPOS_QUADRO[e.valor].nome}.`);
         }
         empurrar(e);
@@ -452,7 +458,7 @@ export function aplicar(estado: Estado, ops: Op[]): Estado {
         break;
       }
       case 'editar_forma':
-        nodes = nodes.map(n => n.id === op.id ? editarNo(n, op) : n);
+        nodes = nodes.map(n => n.id === op.id && ehForma(n) ? editarNo(n, op) : n);
         break;
       case 'ligar': {
         const nova: SetaEdge = {

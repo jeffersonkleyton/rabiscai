@@ -529,3 +529,31 @@ input::placeholder { color: #81808e; }
 .tipos-inicio button:hover:not(:disabled) { border-color: #cfc6ef; background: #fcfbff; }
 @media (max-width: 560px) { .tipos-inicio { grid-template-columns: minmax(0, 260px); } }
 
+
+/* Caneta e borracha */
+.react-flow__node.react-flow__node-traco { pointer-events: none; }
+.traco svg { display: block; overflow: visible; }
+.traco path { pointer-events: visiblePainted; cursor: move; }
+.traco .alvo-traco { pointer-events: stroke; }
+.react-flow__node-traco .react-flow__resize-control { pointer-events: all; }
+.react-flow__node-traco.selected .traco path:not(.alvo-traco) { filter: drop-shadow(0 0 1.5px #6b53cc99); }
+.traco-vivo { position: absolute; left: 0; top: 0; overflow: visible; pointer-events: none; z-index: 5; }
+.editor.com-caneta :is(.react-flow__pane, .react-flow__node, .traco path) { cursor: crosshair; }
+.editor.com-borracha :is(.react-flow__pane, .react-flow__node, .traco path), .rabisco-bloco.com-borracha .tela-rabisco {
+  cursor: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='20' height='20'><circle cx='10' cy='10' r='8' fill='white' fill-opacity='.7' stroke='%236b53cc' stroke-width='1.5'/></svg>") 10 10, cell;
+}
+.editor:is(.com-caneta, .com-borracha) :is(.mais, .ponto) { display: none; }
+.paleta button.ferramenta-caneta { cursor: pointer; }
+.paleta .ferramenta-caneta[aria-pressed=true] { color: white; background: var(--destaque); }
+.paleta .ferramenta-caneta[aria-pressed=true]::after { display: none; }
+.pilula-caneta { position: absolute; left: calc(100% + 10px); bottom: 0; }
+.barra-caneta { display: flex; align-items: center; gap: 2px; }
+.barra-caneta .espessura span { display: block; width: 16px; margin: auto; border-radius: 9px; background: currentColor; }
+.barra-caneta .marca-texto { color: #8d6a0c; }
+@media (max-width: 700px) {
+  .paleta button { width: min(8.6vw, 42px); }
+  .pilula-caneta { left: 50%; bottom: calc(100% + 8px); translate: -50% 0; }
+}
+@media (max-height: 405px) {
+  .pilula-caneta { left: 50%; bottom: calc(100% + 8px); translate: -50% 0; }
+}
