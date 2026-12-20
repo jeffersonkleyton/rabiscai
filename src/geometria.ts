@@ -104,3 +104,18 @@ export function geometriaSeta(a: Caixa, b: Caixa, outras: Caixa[], temIda: boole
   });
   return { caminho, rotuloX, rotuloY, ponta: { ...t, ...ENTRADA[ladoB] } };
 }
+
+/** Galho de mapa mental: curva suave entre os lados que se encaram, na horizontal. */
+export function geometriaGalho(a: Caixa, b: Caixa) {
+  const direita = centroX(b) >= centroX(a);
+  const s = PONTO[direita ? Position.Right : Position.Left](a);
+  const t = PONTO[direita ? Position.Left : Position.Right](b);
+  const k = Math.max(24, Math.abs(t.x - s.x) / 2) * (direita ? 1 : -1);
+  const c1 = { x: s.x + k, y: s.y };
+  const c2 = { x: t.x - k, y: t.y };
+  return {
+    caminho: `M${s.x},${s.y} C${c1.x},${c1.y} ${c2.x},${c2.y} ${t.x},${t.y}`,
+    rotuloX: (s.x + 3 * c1.x + 3 * c2.x + t.x) / 8,
+    rotuloY: (s.y + 3 * c1.y + 3 * c2.y + t.y) / 8,
+  };
+}

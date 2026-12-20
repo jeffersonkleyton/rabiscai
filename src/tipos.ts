@@ -34,6 +34,12 @@ export type FormaNode = Node<FormaData, 'forma'>;
 export type SetaData = { texto?: string; tracejada?: boolean };
 export type SetaEdge = Edge<SetaData, 'seta'>;
 
+export const TIPOS_QUADRO = { fluxo: { nome: 'fluxograma' }, mapa: { nome: 'mapa mental' } } as const;
+export type TipoQuadro = keyof typeof TIPOS_QUADRO;
+export const TIPO_IDS = Object.keys(TIPOS_QUADRO) as TipoQuadro[];
+// Ordem em que os ramos de primeiro nível do mapa mental ganham cor.
+export const CORES_RAMOS = ['azul', 'verde', 'amarelo', 'rosa', 'lilas', 'laranja'] as const satisfies readonly CorId[];
+
 export type Armazenamento = 'temporario' | 'local' | 'drive';
 export type Pasta = { id: string; nome: string; armazenamento: Exclude<Armazenamento, 'local'> };
 export type Conta = { nome: string; email: string };
@@ -50,6 +56,7 @@ export type Quadro = {
   armazenamento?: Armazenamento;
   pastaId?: string;
   versao?: string;
+  tipo?: TipoQuadro;
   nodes: FormaNode[];
   edges: SetaEdge[];
   viewport?: Viewport;
@@ -57,10 +64,10 @@ export type Quadro = {
 export type QuadroResumo = Omit<Quadro, 'nodes' | 'edges' | 'viewport'>;
 export type Biblioteca = { quadros: QuadroResumo[]; pastas: Pasta[]; aviso?: string };
 
-export const resumir = ({ id, nome, atualizadoEm, armazenamento, pastaId, versao }: Quadro): QuadroResumo =>
-  ({ id, nome, atualizadoEm, armazenamento, pastaId, versao });
+export const resumir = ({ id, nome, atualizadoEm, armazenamento, pastaId, versao, tipo }: Quadro): QuadroResumo =>
+  ({ id, nome, atualizadoEm, armazenamento, pastaId, versao, tipo });
 export const novoId = () => crypto.randomUUID();
 
-export function documento({ id, nome, atualizadoEm, nodes, edges, viewport }: Quadro) {
-  return { id, nome, atualizadoEm, nodes, edges, viewport };
+export function documento({ id, nome, atualizadoEm, tipo, nodes, edges, viewport }: Quadro) {
+  return { id, nome, atualizadoEm, tipo, nodes, edges, viewport };
 }

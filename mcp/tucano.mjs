@@ -55,8 +55,8 @@ export function conectorTucano(base, publicar) {
     const listar = async () => {
       const nomes = (await readdir(dir)).filter((f) => f.endsWith('.json') && ID.test(f.slice(0, -5)));
       const lista = await Promise.all(nomes.map(async (f) => {
-        const { nome, atualizadoEm, pastaId } = await ler(join(dir, f));
-        return { id: f.slice(0, -5), nome, atualizadoEm, pastaId, armazenamento: 'Tucano' };
+        const { nome, atualizadoEm, pastaId, tipo } = await ler(join(dir, f));
+        return { id: f.slice(0, -5), nome, atualizadoEm, pastaId, armazenamento: 'Tucano', tipo };
       }));
       return lista.sort((a, b) => b.atualizadoEm.localeCompare(a.atualizadoEm));
     };
@@ -74,7 +74,7 @@ export function conectorTucano(base, publicar) {
     if (!id && !init.method) return listar();
     if (id && !init.method) return documento(await ler(arquivo(id)));
     const q = id ? await ler(arquivo(id)) : {
-      id: randomUUID(), nome: dados.nome || 'Sem título', nodes: [], edges: [], pastaId: dados.pastaId,
+      id: randomUUID(), nome: dados.nome || 'Sem título', tipo: dados.tipo, nodes: [], edges: [], pastaId: dados.pastaId,
       armazenamento: 'Tucano', painel: randomBytes(18).toString('hex'),
     };
     if (id && q.id !== id) throw Error('O identificador do quadro diverge do arquivo.');

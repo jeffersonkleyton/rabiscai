@@ -134,7 +134,7 @@ export class Biblioteca {
     if (!id) {
       if (metodo === 'GET') return resposta((await this.listar()).quadros)
       if (metodo !== 'POST') throw ausente()
-      const documento = dados.documento ?? { nome: dados.nome || 'Sem título', nodes: [], edges: [] }
+      const documento = dados.documento ?? { nome: dados.nome || 'Sem título', tipo: dados.tipo, nodes: [], edges: [] }
       const q = await this.criar(documento, dados.pastaId, dados.temporario)
       this.avisar({ tipo: 'lista' })
       if (dados.abrir !== false) this.abrir(q.id)

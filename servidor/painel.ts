@@ -1,7 +1,7 @@
 import { iconeDoPainel } from './simbolos.ts';
 import type { IncomingMessage, ServerResponse } from 'node:http';
-import { geometriaSeta } from '../src/geometria.ts';
-import { desenharForma, desenharSeta } from '../src/rabisco.ts';
+import { modoDe } from '../src/modos.ts';
+import { desenharForma } from '../src/rabisco.ts';
 import { CORES, documento, type Quadro } from '../src/tipos.ts';
 import { fluxo } from './eventos.ts';
 import { Falha, ID, validar } from './dados.ts';
@@ -20,12 +20,17 @@ function cena(q: Quadro) {
     id: n.id, tinta: CORES[n.data.cor].texto,
     tracos: [...desenharForma(n.data.forma, n.width!, n.height!, n.data.cor, n.id), ...iconeDoPainel(n)],
   }));
+  const cores = new Map(q.nodes.map((n) => [n.id, n.data.cor]));
+  const { ligacao } = modoDe(q.tipo);
   const setas = q.edges.map(({ id, source, target, data }) => {
     const a = caixas.get(source)!;
     const b = caixas.get(target)!;
     const outras = [...caixas.values()].filter((c) => c !== a && c !== b);
-    const { caminho, ponta, rotuloX, rotuloY } = geometriaSeta(a, b, outras, pares.has(JSON.stringify([target, source])));
-    return { id, rotuloX, rotuloY, ...desenharSeta(caminho, ponta, id, '#4b5262', !!data?.tracejada) };
+    const { rotuloX, rotuloY, linha, ponta } = ligacao({
+      a, b, outras, temIda: pares.has(JSON.stringify([target, source])),
+      id, corDestino: cores.get(target)!, selecionada: false, tracejada: !!data?.tracejada,
+    });
+    return { id, rotuloX, rotuloY, linha, ponta };
   });
   return 'data: ' + JSON.stringify({ quadro: documento(q), formas, setas }) + '\n\n';
 }

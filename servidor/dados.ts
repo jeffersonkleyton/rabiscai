@@ -1,6 +1,6 @@
 import { iconeValido } from '../src/simbolos/validar.ts';
 import { z } from 'zod';
-import { CORES, FORMA_IDS, LADOS, type CorId, type Quadro } from '../src/tipos.ts';
+import { CORES, FORMA_IDS, LADOS, TIPO_IDS, type CorId, type Quadro } from '../src/tipos.ts';
 
 export const ID = /^[a-z0-9-]{1,64}$/;
 export const MAX_BYTES = 4 * 1024 * 1024;
@@ -31,12 +31,13 @@ const seta = z.object({
 });
 const conteudo = z.object({
   nome: z.string().trim().max(180),
+  tipo: z.enum(TIPO_IDS).optional(),
   viewport: ponto.extend({ zoom: z.number().min(0.01).max(10) }).optional(),
   nodes: z.array(forma).max(3000), edges: z.array(seta).max(6000),
 });
 
 // Nunca aceitar id, destino de armazenamento, estilo, URL ou revisão vindos de um arquivo importado.
-export function validar(dados: unknown): Pick<Quadro, 'nome' | 'nodes' | 'edges' | 'viewport'> {
+export function validar(dados: unknown): Pick<Quadro, 'nome' | 'tipo' | 'nodes' | 'edges' | 'viewport'> {
   const r = conteudo.safeParse(dados);
   if (!r.success) throw new Falha(400, 'Arquivo inválido. Escolha um JSON editável baixado pelo Fluxos.');
   const { nodes, edges } = r.data;

@@ -97,3 +97,8 @@ export function desenharSeta(
     ponta: gerador.toPaths(gerador.linearPath([asa(1), [x, y], asa(-1)], { ...opcoes, disableMultiStroke: false })),
   };
 }
+
+export function desenharGalho(caminho: string, id: string, cor: string, tracejado: boolean): { linha: Traco[]; ponta: Traco[] } {
+  const opcoes: Options = { seed: semente(id), roughness: 0.8, bowing: 0.5, stroke: cor, strokeWidth: 2.2, disableMultiStroke: tracejado };
+  return { linha: gerador.toPaths(gerador.path(caminho, opcoes)), ponta: [] };
+}

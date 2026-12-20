@@ -143,7 +143,7 @@ export const api: Connect.NextHandleFunction = async (req, res, next) => {
       if (metodo === 'GET') return responder(res, 200, (await e.enfileirar(() => e.listar())).quadros);
       if (metodo !== 'POST') return responder(res, 405);
       const d = await corpo(req);
-      const dados = d.documento ?? { nome: String(d.nome || 'Sem título'), nodes: [], edges: [] };
+      const dados = d.documento ?? { nome: String(d.nome || 'Sem título'), tipo: d.tipo, nodes: [], edges: [] };
       const q = await e.enfileirar(() => e.criar(dados, d.abrir !== false, d.pastaId || undefined, !!d.temporario));
       return responder(res, 201, q);
     }

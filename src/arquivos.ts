@@ -34,7 +34,7 @@ export function prepararImportacao(dados: unknown, arquivo: string) {
   }
   const interno = Object.hasOwn(d, 'painel') || d.armazenamento === 'Tucano' ||
     (typeof d.id === 'string' && arquivo === d.id + '.json');
-  return { interno, conteudo: { nome: d.nome, nodes: d.nodes, edges: d.edges, viewport: d.viewport } };
+  return { interno, conteudo: { nome: d.nome, ...(d.tipo !== undefined && { tipo: d.tipo }), nodes: d.nodes, edges: d.edges, viewport: d.viewport } };
 }
 
 export async function escolherArquivo(): Promise<ArquivoAberto | undefined> {

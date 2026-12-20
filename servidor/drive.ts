@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { documento, novoId, type Biblioteca, type Pasta, type Quadro, type QuadroResumo } from '../src/tipos.ts';
+import { TIPOS_QUADRO, documento, novoId, type Biblioteca, type Pasta, type Quadro, type QuadroResumo, type TipoQuadro } from '../src/tipos.ts';
 import { Falha, ID, MAX_BYTES, validar } from './dados.ts';
 import type { Google } from './google.ts';
 
@@ -9,10 +9,10 @@ const CAMPOS = 'id,name,mimeType,modifiedTime,appProperties,parents,version,tras
 const TAG = "appProperties has { key='fluxos' and value='v1' }";
 type Arquivo = {
   id: string; name: string; parents?: string[]; version: string; modifiedTime: string;
-  mimeType: string; appProperties?: { fluxos?: string; tipo?: string; chave?: string };
+  mimeType: string; appProperties?: { fluxos?: string; tipo?: string; chave?: string; modo?: string };
   trashed?: boolean; size?: string; webViewLink?: string;
 };
-const marca = (tipo: string, chave?: string) => ({ fluxos: 'v1', tipo, chave });
+const marca = (tipo: string, chave?: string, modo?: TipoQuadro) => ({ fluxos: 'v1', tipo, chave, ...(modo && { modo }) });
 const json = (data: unknown) => ({ headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data) });
 const titulo = (nome: string) => nome.replace(/[\\/\u0000-\u001f]/g, '-').trim() + '.fluxos.json';
 const conflito = () => new Falha(409, 'Este quadro mudou em outro lugar. Baixe suas alterações ou reabra o quadro.');
@@ -69,8 +69,10 @@ export class Drive {
   private resumo(a: Arquivo): QuadroResumo {
     const pai = a.parents?.[0];
     const pastaId = [...this.pastas].find(([, p]) => p.id === pai)?.[0];
+    const modo = a.appProperties?.modo;
     return { id: a.appProperties!.chave!, nome: a.name.replace(/\.fluxos\.json$/i, ''),
-      atualizadoEm: a.modifiedTime, armazenamento: 'drive', pastaId, versao: a.version };
+      atualizadoEm: a.modifiedTime, armazenamento: 'drive', pastaId, versao: a.version,
+      ...(modo && Object.hasOwn(TIPOS_QUADRO, modo) && { tipo: modo as TipoQuadro }) };
   }
 
   async listar(): Promise<Biblioteca> {
@@ -143,7 +145,8 @@ export class Drive {
     let dados;
     try { dados = validar(JSON.parse(corpo)); }
     catch { throw new Falha(422, 'O arquivo do Drive não é um quadro válido do Fluxos.'); }
-    return { ...dados, ...this.resumo(meta) };
+    const { tipo: _etiqueta, ...resumo } = this.resumo(meta);
+    return { ...dados, ...resumo };
   }
 
   async gravar(q: Quadro, criar = false): Promise<Quadro> {
@@ -154,7 +157,7 @@ export class Drive {
       params.set('addParents', pai);
       params.set('removeParents', anterior.meta.parents!.join(','));
     }
-    const metadados = { name: titulo(q.nome), appProperties: marca('quadro', q.id),
+    const metadados = { name: titulo(q.nome), appProperties: marca('quadro', q.id, q.tipo ?? 'fluxo'),
       ...(criar && { parents: [pai], mimeType: 'application/json' }) };
     const borda = 'fluxos_' + randomUUID();
     const body = [metadados, documento(q)].map((parte) =>

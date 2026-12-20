@@ -1,8 +1,8 @@
 import { iconeValido } from './simbolos/validar.ts';
 import dagre from '@dagrejs/dagre';
-import { CORES, FORMAS, novoId, type CorId, type FormaId, type FormaNode, type SetaEdge } from './tipos.ts';
+import { CORES, CORES_RAMOS, FORMAS, TIPOS_QUADRO, novoId, type CorId, type FormaId, type FormaNode, type SetaEdge, type TipoQuadro } from './tipos.ts';
 
-export type Estado = { nome: string; nodes: FormaNode[]; edges: SetaEdge[] };
+export type Estado = { nome: string; nodes: FormaNode[]; edges: SetaEdge[]; tipo?: TipoQuadro };
 
 // Operação já resolvida: todos os campos preenchidos, aplica igual no servidor e na tela.
 export type Op =
@@ -33,7 +33,8 @@ export type Op =
   | { tipo: 'ligar'; id: string; de: string; para: string; texto?: string; tracejada?: boolean }
   | { tipo: 'editar_seta'; id: string; texto?: string; tracejada?: boolean }
   | { tipo: 'apagar'; ids: string[] }
-  | { tipo: 'renomear'; nome: string };
+  | { tipo: 'renomear'; nome: string }
+  | { tipo: 'definir_tipo'; valor: TipoQuadro };
 
 // O que chega de fora (MCP, IA): campos opcionais e a operação "organizar".
 export type OpEntrada =
@@ -56,6 +57,7 @@ export type OpEntrada =
   | Extract<Op, { tipo: 'editar_seta' }>
   | Extract<Op, { tipo: 'apagar' }>
   | Extract<Op, { tipo: 'renomear' }>
+  | Extract<Op, { tipo: 'definir_tipo' }>
   | { tipo: 'organizar'; direcao?: Direcao };
 
 export type Direcao = 'baixo' | 'direita';
@@ -140,6 +142,167 @@ export function organizar(estado: Estado, direcao: Direcao = 'baixo'): Op[] {
   });
 }
 
+const GALHO_X = 90;
+const GALHO_Y = 20;
+
+/**
+ * Árvore do mapa mental. A raiz alcança mais formas, com desempate por menos setas de entrada.
+ * Cada forma entra uma vez, pela primeira seta encontrada numa busca em largura; setas de volta ficam de fora.
+ */
+export function arvoreMapa({ nodes, edges }: Estado) {
+  const saidas = new Map<string, string[]>(nodes.map((n) => [n.id, []]));
+  const entradas = new Map<string, number>(nodes.map((n) => [n.id, 0]));
+  for (const e of edges) {
+    if (e.source === e.target || !saidas.has(e.source) || !saidas.has(e.target)) continue;
+    saidas.get(e.source)!.push(e.target);
+    entradas.set(e.target, entradas.get(e.target)! + 1);
+  }
+  const percorrer = (raiz: string) => {
+    const filhos = new Map<string, string[]>([[raiz, []]]);
+    const pai = new Map<string, string>();
+    const fila = [raiz];
+    for (const id of fila) {
+      for (const f of saidas.get(id)!) {
+        if (filhos.has(f)) continue;
+        filhos.set(f, []);
+        filhos.get(id)!.push(f);
+        pai.set(f, id);
+        fila.push(f);
+      }
+    }
+    return { raiz, filhos, pai };
+  };
+  let melhor: ReturnType<typeof percorrer> | undefined;
+  for (const n of nodes) {
+    const a = percorrer(n.id);
+    if (!melhor || a.filhos.size > melhor.filhos.size ||
+        (a.filhos.size === melhor.filhos.size && entradas.get(n.id)! < entradas.get(melhor.raiz)!)) melhor = a;
+  }
+  return melhor;
+}
+
+/** Forma e todos os descendentes dela no mapa. */
+export function ramoCompleto(estado: Estado, id: string) {
+  const arvore = arvoreMapa(estado);
+  const ids = [id];
+  for (const atual of ids) {
+    const filhos = arvore?.filhos.get(atual) ??
+      estado.edges.filter((e) => e.source === atual && !arvore?.filhos.has(e.target)).map((e) => e.target);
+    for (const f of filhos) if (!ids.includes(f) && f !== arvore?.raiz) ids.push(f);
+  }
+  return ids;
+}
+
+export function proximaCor(usadas: readonly CorId[]): CorId {
+  return CORES_RAMOS.find((c) => !usadas.includes(c)) ?? CORES_RAMOS[usadas.length % CORES_RAMOS.length];
+}
+
+/** Ramos de primeiro nível ganham a próxima cor livre entre os irmãos. Os demais herdam a do pai. */
+export function corDoFilho(estado: Estado, paiId: string): CorId {
+  const arvore = arvoreMapa(estado);
+  const pai = estado.nodes.find((n) => n.id === paiId);
+  if (!pai) return CORES_RAMOS[0];
+  if (paiId !== arvore?.raiz) return pai.data.cor;
+  const cor = new Map(estado.nodes.map((n) => [n.id, n.data.cor]));
+  return proximaCor(arvore.filhos.get(paiId)!.map((f) => cor.get(f)!));
+}
+
+export function tamanhoRaiz(texto: string) {
+  const t = tamanhoPara('pilula', texto);
+  return { largura: Math.max(208, t.largura + 24), altura: Math.max(64, t.altura + 8) };
+}
+
+/**
+ * Mapa mental clássico: a raiz fica onde está e os ramos se dividem entre direita e esquerda,
+ * equilibrando a altura (a direita recebe os primeiros). Cada lado é uma árvore horizontal com os
+ * filhos empilhados e centralizados no pai. Formas fora da árvore não se movem.
+ */
+export function organizarMapa(estado: Estado): Op[] {
+  const arvore = arvoreMapa(estado);
+  if (!arvore) return [];
+  const caixas = new Map(estado.nodes.map((n) => [n.id, caixaDe(n)]));
+  const altura = new Map<string, number>();
+  const bloco = (ids: string[]) => ids.reduce((s, f) => s + altura.get(f)!, 0) + GALHO_Y * Math.max(0, ids.length - 1);
+  const medir = (id: string): number => {
+    const filhos = arvore.filhos.get(id)!;
+    filhos.forEach(medir);
+    const h = Math.max(caixas.get(id)!.altura, bloco(filhos));
+    altura.set(id, h);
+    return h;
+  };
+  const ramos = arvore.filhos.get(arvore.raiz)!;
+  ramos.forEach(medir);
+  let corte = 0;
+  for (let k = 1, melhor = Infinity; k <= ramos.length; k++) {
+    const diferenca = Math.abs(bloco(ramos.slice(0, k)) - bloco(ramos.slice(k)));
+    if (diferenca <= melhor) { melhor = diferenca; corte = k; }
+  }
+
+  const ops: Op[] = [];
+  const empilhar = (filhos: string[], lado: 1 | -1, borda: number, centro: number) => {
+    let y = centro - bloco(filhos) / 2;
+    for (const id of filhos) {
+      const c = caixas.get(id)!;
+      const h = altura.get(id)!;
+      const x = lado > 0 ? borda : borda - c.largura;
+      ops.push({ tipo: 'editar_forma', id, x: Math.round(x), y: Math.round(y + (h - c.altura) / 2) });
+      empilhar(arvore.filhos.get(id)!, lado, lado > 0 ? x + c.largura + GALHO_X : x - GALHO_X, y + h / 2);
+      y += h + GALHO_Y;
+    }
+  };
+  const r = caixas.get(arvore.raiz)!;
+  empilhar(ramos.slice(0, corte), 1, r.x + r.largura + GALHO_X, r.y + r.altura / 2);
+  // No sentido horário: os ramos da esquerda continuam de baixo para cima.
+  empilhar(ramos.slice(corte).reverse(), -1, r.x - GALHO_X, r.y + r.altura / 2);
+  return ops;
+}
+
+/** Regras de cada tipo de quadro que valem igual no servidor, no conector e na tela. */
+export const REGRAS: Record<TipoQuadro, {
+  organizar: (estado: Estado, direcao?: Direcao) => Op[];
+  /** Cor de uma forma criada sem cor, ligada ou não a outra. */
+  corNova: (estado: Estado, forma: FormaId, origem?: string) => CorId;
+}> = {
+  fluxo: { organizar, corNova: (_, forma) => FORMAS[forma].cor },
+  mapa: {
+    organizar: organizarMapa,
+    corNova: (estado, forma, origem) => (origem ? corDoFilho(estado, origem) : FORMAS[forma].cor),
+  },
+};
+
+export type Ramo = { texto: string; icone?: string; cor?: CorId; filhos?: Ramo[] };
+export const LIMITES_MAPA = { niveis: 5, formas: 300 };
+
+/** Operações que constroem um mapa mental inteiro: tema central, ramos com cores e layout. Substitui as formas indicadas. */
+export function montarMapa(centro: string, ramos: Ramo[], substituir: string[] = []): OpEntrada[] {
+  const ops: OpEntrada[] = [
+    { tipo: 'definir_tipo', valor: 'mapa' },
+    ...(substituir.length ? [{ tipo: 'apagar' as const, ids: substituir }] : []),
+    { tipo: 'criar_forma', id: 'centro', texto: centro, forma: 'pilula', cor: 'branco', x: 0, y: 0, ...tamanhoRaiz(centro) },
+  ];
+  let formas = 1;
+  const descer = (lista: Ramo[], pai: string, corDoPai: CorId | undefined, nivel: number) => {
+    if (lista.length && nivel > LIMITES_MAPA.niveis) {
+      throw new ErroOperacao(`O mapa pode ter até ${LIMITES_MAPA.niveis} níveis abaixo do tema central.`);
+    }
+    const usadas: CorId[] = [];
+    lista.forEach((r, i) => {
+      if (++formas > LIMITES_MAPA.formas) throw new ErroOperacao(`O mapa pode ter até ${LIMITES_MAPA.formas} formas.`);
+      const id = (pai === 'centro' ? 'r' : pai + '-') + (i + 1);
+      const cor = r.cor ?? corDoPai ?? proximaCor(usadas);
+      usadas.push(cor);
+      ops.push(
+        { tipo: 'criar_forma', id, texto: r.texto, forma: 'retangulo', cor, ...(r.icone && { icone: r.icone }), x: 0, y: 0 },
+        { tipo: 'ligar', id: 'galho-' + id, de: pai, para: id },
+      );
+      descer(r.filhos ?? [], id, cor, nivel + 1);
+    });
+  };
+  descer(ramos, 'centro', undefined, 1);
+  ops.push({ tipo: 'organizar' });
+  return ops;
+}
+
 /** Texto ou forma novos sem tamanho explícito: a caixa cresce para caber, nunca encolhe. */
 export function crescerParaTexto(n: FormaNode, e: Partial<Extract<Op, { tipo: 'editar_forma' }>>) {
   if (e.largura !== undefined || e.altura !== undefined || (e.texto === undefined && e.forma === undefined && !e.icone)) return {};
@@ -202,7 +365,7 @@ export function normalizar(estado: Estado, entradas: OpEntrada[]): Op[] {
           x ??= Math.round(desejada.x);
           y ??= Math.round(desejada.y);
         }
-        empurrar({ tipo: 'criar_forma', id, texto, forma, ...(e.icone && { icone: e.icone }), cor: e.cor ?? FORMAS[forma].cor, x, y, largura, altura });
+        empurrar({ tipo: 'criar_forma', id, texto, forma, ...(e.icone && { icone: e.icone }), cor: e.cor ?? REGRAS[atual.tipo ?? 'fluxo'].corNova(atual, forma, e.ligar_de ?? pai.get(id)), x, y, largura, altura });
         if (e.ligar_de) {
           if (!existe(e.ligar_de)) throw new ErroOperacao(`ligar_de aponta para forma inexistente: ${e.ligar_de}`);
           empurrar({ tipo: 'ligar', id: novoId(), de: e.ligar_de, para: id, texto: e.texto_seta });
@@ -225,8 +388,17 @@ export function normalizar(estado: Estado, entradas: OpEntrada[]): Op[] {
         empurrar(e);
         break;
       case 'organizar':
-        for (const op of organizar(atual, e.direcao)) empurrar(op);
+        for (const op of REGRAS[atual.tipo ?? 'fluxo'].organizar(atual, e.direcao)) empurrar(op);
         break;
+      case 'definir_tipo': {
+        const antes = atual.tipo ?? 'fluxo';
+        if (!Object.hasOwn(TIPOS_QUADRO, e.valor)) throw new ErroOperacao(`tipo de quadro desconhecido: ${e.valor}`);
+        if (e.valor !== antes && atual.nodes.length) {
+          throw new ErroOperacao(`Este quadro já tem um ${TIPOS_QUADRO[antes].nome}. Crie outro quadro para o ${TIPOS_QUADRO[e.valor].nome}.`);
+        }
+        empurrar(e);
+        break;
+      }
       default:
         empurrar(e);
     }
@@ -256,7 +428,7 @@ export function editarNo(n: FormaNode, op: Partial<Extract<Op, { tipo: 'editar_f
 }
 
 export function aplicar(estado: Estado, ops: Op[]): Estado {
-  let { nome, nodes, edges } = estado;
+  let { nome, nodes, edges, tipo } = estado;
   for (const op of ops) {
     switch (op.tipo) {
       case 'criar_forma': {
@@ -303,14 +475,17 @@ export function aplicar(estado: Estado, ops: Op[]): Estado {
       case 'renomear':
         nome = op.nome;
         break;
+      case 'definir_tipo':
+        tipo = op.valor;
+        break;
     }
   }
-  return { nome, nodes, edges };
+  return { nome, nodes, edges, ...(tipo && { tipo }) };
 }
 
 /** Ids das formas e setas que uma lista de operações cria ou muda. */
 export function idsTocados(ops: Op[]) {
-  return ops.flatMap((op) => (op.tipo === 'apagar' ? [] : op.tipo === 'renomear' ? [] : [op.id]));
+  return ops.flatMap((op) => ('id' in op ? [op.id] : []));
 }
 
 export type Passo =
@@ -346,7 +521,7 @@ export function encenar(base: Estado, ops: Op[]): Passo[] {
   }
 
   const passos: Passo[] = [];
-  const inicio = outras.filter((o) => o.tipo === 'apagar' || o.tipo === 'renomear');
+  const inicio = outras.filter((o) => o.tipo === 'apagar' || o.tipo === 'renomear' || o.tipo === 'definir_tipo');
   if (inicio.length) passos.push({ tipo: 'mudar', ops: inicio, foco: '' });
 
   const existentes = new Map(base.nodes.map((n) => [n.id, n]));
