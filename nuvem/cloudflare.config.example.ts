@@ -16,7 +16,7 @@ export default defineConfig(({ mode }) => ({
     workersDev: false,
     previewUrls: false,
     domains: [process.env.RABISCAI_DOMINIO!],
-    assets: { runWorkerFirst: ['/api/*', '/healthz'] },
+    assets: { runWorkerFirst: ['/api/*', '/healthz'], notFoundHandling: 'single-page-application' },
     env: {
       USUARIOS: bindings.d1({ id: mode === 'development' ? D1_LOCAL : process.env.RABISCAI_D1_ID! }),
       GOOGLE_CLIENT_ID: bindings.secret(),

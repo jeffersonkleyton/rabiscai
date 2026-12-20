@@ -75,7 +75,7 @@ export function App() {
   const [quadro, setQuadro] = useState<Quadro | null>(null);
   const [lateral, abrirLateral] = useState(!estreita.matches);
   const [aviso, avisar] = useState(retorno ? avisos[retorno] ?? '' : '');
-  const [etapa, abrirEntrada] = useState<Etapa | null>(token ? 'redefinir' : null);
+  const [etapa, abrirEntrada] = useState<Etapa | null>(token ? 'redefinir' : location.pathname === '/login' ? 'entrar' : null);
   const [semConta, usarSemConta] = useState(() => localStorage.getItem(SEM_CONTA) === '1');
   /** Um link para item da conta aberto sem login espera a pessoa entrar. */
   const pendente = useRef<string | null>(null);
@@ -337,6 +337,11 @@ export function App() {
     return podeGuardar(r) && sessao ? { botao: guardar(sessao, modo).botao, acao: () => pedir({ tipo: 'salvar', quadro: r }) } : undefined;
   };
   const telaEntrada = !!sessao?.web && (!!etapa || (!sessao.conta && !semConta));
+  useEffect(() => {
+    if (!sessao?.web) return;
+    const caminho = telaEntrada ? '/login' : '/';
+    if (location.pathname !== caminho) history.replaceState(null, '', caminho + location.hash);
+  });
   return <><div className={'app' + (lateral ? '' : ' lateral-fechada')} inert={telaEntrada}
     onDragOverCapture={e => {
       if (!e.dataTransfer.types.includes('Files') || imagemNoDocumento(e)) return;
