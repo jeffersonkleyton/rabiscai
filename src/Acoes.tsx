@@ -61,7 +61,7 @@ export function Acoes({ acao, sessao, biblioteca, fechar, salvarAntes, concluir,
           await api.sair();
           if (sessao.web) { history.replaceState(null, '', '/'); location.reload(); return; }
         } else {
-          await concluir(await api.mover(q!.id, drive, destino || undefined));
+          await concluir(await api.mover(q!.id, tipo === 'drive' ? 'drive' : undefined, destino || undefined));
           return;
         }
       }

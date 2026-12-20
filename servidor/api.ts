@@ -160,8 +160,8 @@ export const api: Connect.NextHandleFunction = async (req, res, next) => {
       return responder(res, 200, await e.enfileirar(() => e.escreverBlocos(id, blocos, versao, origem)));
     }
     if (sub === 'mover' && metodo === 'POST') {
-      const { pastaId, drive } = await corpo(req);
-      return responder(res, 200, await e.enfileirar(() => e.mover(id, pastaId || undefined, !!drive)));
+      const { pastaId, destino } = await corpo(req);
+      return responder(res, 200, await e.enfileirar(() => e.mover(id, pastaId || undefined, destino === 'drive')));
     }
     if (sub === 'mostrar' && metodo === 'POST') {
       const q = await e.ler(id);

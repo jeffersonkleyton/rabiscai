@@ -30,8 +30,9 @@ export const api = {
     nome, tipo, abrir: false, pastaId: pasta?.id, temporario: documento !== undefined || pasta?.armazenamento === 'temporario', documento,
   }),
   salvar: (quadro: Quadro, aoSair = false) => pedir<QuadroResumo>('quadros/' + quadro.id, 'PUT', quadro, aoSair),
-  mover: (id: string, drive: boolean, pastaId?: string) =>
-    pedir<Quadro>('quadros/' + id + '/mover', 'POST', { drive, pastaId }),
+  /** Com destino, transforma um rascunho em item permanente; sem ele, só troca de pasta. */
+  mover: (id: string, destino: 'drive' | undefined, pastaId?: string) =>
+    pedir<Quadro>('quadros/' + id + '/mover', 'POST', { destino, pastaId }),
   apagar: (id: string) => pedir('quadros/' + id, 'DELETE'),
   salvarPasta: (nome: string, pasta?: Pasta) =>
     pedir<Pasta | undefined>('pastas' + (pasta ? '/' + pasta.id : ''), pasta ? 'PUT' : 'POST', { nome }),

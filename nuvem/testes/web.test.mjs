@@ -146,7 +146,7 @@ test('Converte rascunho para o Drive autorizado e separa arquivos de contas dist
   const c = await entrar(a, perfil('bia'))
   const d = await entrar(await iniciar(), perfil('dani'))
   const pasta = (await chamar('pastas', c, { nome: 'Produto' })).corpo
-  const mover = await chamar('quadros/' + r.id + '/mover', c, { drive: true, pastaId: pasta.id })
+  const mover = await chamar('quadros/' + r.id + '/mover', c, { destino: 'drive', pastaId: pasta.id })
   assert.equal(mover.status, 200)
   assert.equal(mover.corpo.armazenamento, 'drive')
   assert.equal(mover.corpo.pastaId, pasta.id)
@@ -178,7 +178,7 @@ test('Abrir do computador preserva ícones em rascunho mesmo com Drive conectado
   assert.equal(novo.corpo.armazenamento, 'temporario')
   assert.notEqual(novo.corpo.id, documento.id)
   assert.deepEqual(novo.corpo.nodes, nodes)
-  const publicar = await chamar('quadros/' + novo.corpo.id + '/mover', c, { drive: true })
+  const publicar = await chamar('quadros/' + novo.corpo.id + '/mover', c, { destino: 'drive' })
   assert.equal(publicar.corpo.armazenamento, 'drive')
   assert.deepEqual((await chamar('quadros/' + publicar.corpo.id, c)).corpo.nodes, nodes)
   nodes[0].data.icone = '<svg />'

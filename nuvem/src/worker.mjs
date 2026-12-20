@@ -3,6 +3,7 @@ import { Falha, ID } from '../../servidor/dados.ts'
 import { Drive } from '../../servidor/drive.ts'
 import { ErroOperacao } from '../../src/operacoes.ts'
 import { Biblioteca } from './biblioteca.mjs'
+import { Gaveta, TEMPORARIO } from './gaveta.mjs'
 import { autorizar, clienteDrive, configurado, identificar, registrar } from './google.mjs'
 import { acesso, aleatorio, cookie, digest, DURACAO, iguais, lerCorpo, NOVO_ACESSO, ORIGEM,
   proteger, recuperar, resposta } from './seguranca.mjs'
@@ -246,7 +247,8 @@ export class SessaoFluxos extends DurableObject {
     }
     if (!/^\/api\/(biblioteca|quadros|pastas)(\/|$)/.test(pathname)) return resposta(undefined, 404)
     if (salvo && !this.#drive) this.#drive = await this.#conectar(cred.chave, await recuperar(cred.chave, salvo, 'google'))
-    const biblioteca = new Biblioteca(this.ctx.storage, this.#drive, this.#avisar)
+    const lugares = { temporario: new Gaveta(this.ctx.storage, TEMPORARIO), drive: this.#drive }
+    const biblioteca = new Biblioteca({ lugares, padrao: this.#drive ? 'drive' : 'temporario', kv: this.kv, avisar: this.#avisar })
     return biblioteca.atender(pathname, metodo, dados, req.headers.get('x-origem'), cred.mcp)
   }
 }
