@@ -5,7 +5,7 @@ import type { Quadro, QuadroResumo } from './tipos';
 import { salvarComRevisao, type Conteudo } from './revisao';
 
 export function useSalvamento(quadro: Quadro, valor: Conteudo, animando: RefObject<boolean>,
-  viewport: () => NonNullable<Quadro['viewport']>, onSalvo: (q: QuadroResumo) => void) {
+  viewport: (() => NonNullable<Quadro['viewport']>) | undefined, onSalvo: (q: QuadroResumo) => void) {
   const atual = useRef(valor);
   atual.current = valor;
   const original = useRef({ ...valor, nomeNoDrive: valor.nome });
@@ -18,7 +18,7 @@ export function useSalvamento(quadro: Quadro, valor: Conteudo, animando: RefObje
   const documentoAtual = useCallback((): Quadro => {
     const { serial, nome } = atual.current;
     return { id: quadro.id, armazenamento: quadro.armazenamento, nome: nome.trim() || 'Sem título', atualizadoEm: new Date().toISOString(),
-      ...JSON.parse(serial), viewport: viewport(), versao: versao.current };
+      ...JSON.parse(serial), ...(viewport && { viewport: viewport() }), versao: versao.current };
   }, [quadro.id, quadro.armazenamento, viewport]);
   const pendente = useCallback(() => atual.current.serial !== original.current.serial || atual.current.nome !== original.current.nome, []);
   const cancelar = useCallback(() => {
@@ -74,7 +74,7 @@ export function useSalvamento(quadro: Quadro, valor: Conteudo, animando: RefObje
   }, []);
   const conflito = useCallback(() => {
     cancelar();
-    falha('O fluxo mudou em outra tela. Baixe sua versão antes de reabrir.');
+    falha('Outra tela salvou uma versão nova. Baixe a sua antes de reabrir.');
   }, [cancelar]);
 
   return { atual, salvar, pendente, gravando, erro, receber, conflito, documentoAtual };

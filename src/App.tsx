@@ -1,17 +1,24 @@
-import { useCallback, useEffect, useEffectEvent, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useEffectEvent, useRef, useState, type DragEvent } from 'react';
 import { ReactFlowProvider } from '@xyflow/react';
 import { api, type Sessao } from './api';
 import { assinar } from './eventos';
 import { Editor, type ControleEditor } from './Editor';
-import { PanelLeftOpen, Plus, X, FolderOpen, FileUp, Workflow, LoaderCircle } from 'lucide-react';
-import { ICONE_TIPO, Lateral, type Acao } from './Biblioteca';
-import { MODOS, modoDe } from './modos';
+import { PanelLeftOpen, X, FolderOpen, FileUp, Workflow, LoaderCircle } from 'lucide-react';
+import { Lateral, type Acao } from './Biblioteca';
+import { ITENS } from './itens';
 import { Acoes } from './Acoes';
 import { ConectarMcp, Privacidade } from './ContaWeb';
 import { erroDe, lerArquivo } from './Controles';
-import { escolherArquivo, cancelou, limite, prepararImportacao, vinculo, type Arquivos, type ArquivoAberto } from './arquivos';
+import { escolherArquivo, cancelou, limite, markdown, prepararImportacao, vinculo, type Arquivos, type ArquivoAberto } from './arquivos';
 import type { Op } from './operacoes';
-import { resumir, type Quadro, type QuadroResumo, type Biblioteca, type Pasta, type TipoQuadro } from './tipos';
+import { TIPO_IDS, ehDesenho, resumir, type Quadro, type QuadroResumo, type Biblioteca, type Pasta, type TipoQuadro } from './tipos';
+
+// O editor de texto só carrega quando um documento abre; quem usa só os desenhos não baixa esse código.
+const EditorDocumento = lazy(() => import('./EditorDocumento').then(m => ({ default: m.EditorDocumento })));
+
+/** Uma imagem solta dentro do documento é do editor de texto, não um arquivo para abrir. */
+const imagemNoDocumento = (e: DragEvent) => !!(e.target as Element).closest?.('.bn-container') &&
+  [...e.dataTransfer.items].every(i => i.kind === 'file' && i.type.startsWith('image/'));
 
 /** Tira do quadro o que as operações criaram, para a tela construir isso na frente da pessoa. */
 function semOQueFoiCriado(q: Quadro, ops: Op[]): Quadro {
@@ -188,19 +195,24 @@ export function App() {
     definir(b => ({ ...b, quadros: [r, ...b.quadros.filter(x => x.id !== r.id)] }));
   }, []);
 
-  const criar = async (pasta?: Pasta, origem?: ArquivoAberto, tipo?: TipoQuadro) => {
+  const criar = async (pasta?: Pasta, origem?: ArquivoAberto, tipo?: TipoQuadro, nome = 'Sem título') => {
     if (ocupado) return;
     ocupar(true);
     try {
       if (!await salvarAntes()) return;
       const arquivo = origem?.arquivo;
-      if (arquivo && !/\.(fluxos|json)$/i.test(arquivo.name)) {
-        throw Error('Abra um documento .fluxos.json para editar as etapas.');
+      const texto = !!arquivo && markdown(arquivo.name);
+      if (arquivo && !texto && !/\.(fluxos|json)$/i.test(arquivo.name)) {
+        throw Error('Abra um arquivo .fluxos.json ou um texto .md.');
       }
-      const entrada = arquivo ? prepararImportacao(await lerArquivo(arquivo, limite), arquivo.name) : undefined;
-      const q = await api.criar('Sem título', pasta, entrada?.conteudo, tipo);
-      if (!entrada && modoDe(tipo).comecarSozinho) comeco.current = q.id;
-      if (origem?.acesso && !entrada?.interno) arquivos.set(q.id, vinculo(origem.acesso, origem.arquivo, q));
+      if (texto && arquivo.size > limite) throw Error('Este texto passa de 4 MB. Divida em arquivos menores.');
+      const entrada = !arquivo ? undefined : texto
+        ? { interno: false, conteudo: { ...(await import('./markdown')).documentoDeMarkdown(await arquivo.text(), arquivo.name), tipo: 'doc', nodes: [], edges: [] } }
+        : prepararImportacao(await lerArquivo(arquivo, limite), arquivo.name);
+      const q = await api.criar(nome, pasta, entrada?.conteudo, tipo);
+      if (!entrada && ITENS[tipo ?? 'fluxo'].comecarSozinho) comeco.current = q.id;
+      // Um .md aberto vira documento novo; salvar por cima trocaria o texto do arquivo por JSON.
+      if (origem?.acesso && !entrada?.interno && !texto) arquivos.set(q.id, vinculo(origem.acesso, origem.arquivo, q));
       aoSalvar(resumir(q));
       selecionar(q.id);
       avisar(entrada?.interno ? 'Arquivo interno aberto como cópia. Salve em outro arquivo para preservar o original.' : '');
@@ -215,7 +227,7 @@ export function App() {
       if (!origem) seletorArquivo.current?.click();
       else await criar(undefined, origem);
     } catch (e) {
-      if (!cancelou(e)) falha(Error('O arquivo não pôde ser aberto. Arraste o documento .fluxos.json para o quadro.'));
+      if (!cancelou(e)) falha(Error('O arquivo não pôde ser aberto. Arraste o .fluxos.json ou o .md para esta janela.'));
     }
   };
 
@@ -268,20 +280,20 @@ export function App() {
   const resumo = biblioteca.quadros.find(q => q.id === idAtual);
   return <div className={'app' + (lateral ? '' : ' lateral-fechada')}
     onDragOverCapture={e => {
-      if (!e.dataTransfer.types.includes('Files')) return;
+      if (!e.dataTransfer.types.includes('Files') || imagemNoDocumento(e)) return;
       e.preventDefault();
       e.dataTransfer.dropEffect = 'copy';
       arrastar(true);
     }}
     onDragLeave={e => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) arrastar(false); }}
     onDropCapture={e => {
-      if (!e.dataTransfer.types.includes('Files')) return;
+      if (!e.dataTransfer.types.includes('Files') || imagemNoDocumento(e)) return;
       e.preventDefault();
       e.stopPropagation();
       arrastar(false);
       const arquivos = e.dataTransfer.files;
-      if (arquivos.length !== 1) { avisar('Abra um documento do Rabiscaí por vez.'); return; }
-      if (document.querySelector('.em-construcao')) { avisar('Aguarde a construção terminar para abrir outro fluxo.'); return; }
+      if (arquivos.length !== 1) { avisar('Abra um arquivo por vez.'); return; }
+      if (document.querySelector('.em-construcao')) { avisar('Aguarde o desenho terminar para abrir outro arquivo.'); return; }
       const arquivo = arquivos[0];
       const item = e.dataTransfer.items[0] as DataTransferItem & { getAsFileSystemHandle?: () => Promise<FileSystemHandle | null> };
       const acesso = item?.getAsFileSystemHandle?.();
@@ -292,36 +304,44 @@ export function App() {
     onKeyDown={e => {
     if (e.key === 'Escape' && estreita.matches && !acao && !contaWeb) abrirLateral(false);
   }}>
-    <input ref={seletorArquivo} type="file" hidden accept=".json,.fluxos,application/json" aria-label="Arquivo editável do Rabiscaí"
+    <input ref={seletorArquivo} type="file" hidden accept=".json,.fluxos,.md,.markdown,application/json,text/markdown" aria-label="Arquivo do Rabiscaí ou texto Markdown"
       onChange={e => {
         const arquivo = e.target.files?.[0];
         e.target.value = '';
         if (arquivo) void criar(undefined, { arquivo });
       }}/>
-    {arrastando && <div className="soltar-arquivo"><div><FileUp size={30}/><strong>Solte para abrir no Rabiscaí</strong><span>Documento editável · .fluxos.json</span></div></div>}
+    {arrastando && <div className="soltar-arquivo"><div><FileUp size={30}/><strong>Solte para abrir no Rabiscaí</strong><span>Arquivo .fluxos.json ou texto .md</span></div></div>}
     {lateral && <button className="fundo-lateral" aria-label="Voltar ao quadro" onClick={() => abrirLateral(false)}/>}
     <Lateral biblioteca={biblioteca} atual={idAtual} sessao={sessao ?? { configurado: false, conta: null }}
       aberta={lateral} contaWeb={gerenciar} ocupada={ocupado || iniciando || !sessao} entrar={() => void entrar()} selecionar={trocar}
-      criar={(pasta, tipo) => void criar(pasta, undefined, tipo)} abrirArquivo={abrirArquivo}
+      criar={(pasta, tipo, nome) => void criar(pasta, undefined, tipo, nome)} abrirArquivo={abrirArquivo}
       fechar={() => abrirLateral(false)} agir={pedir} atualizar={() => void atualizar().catch(falha)}/>
     <main className="principal" inert={lateral && estreita.matches}>
       <button className="botao-icone alternar-lateral" title="Abrir biblioteca" aria-label="Abrir biblioteca" aria-controls="biblioteca"
         aria-expanded={lateral} onClick={() => abrirLateral(true)}><PanelLeftOpen size={19}/></button>
-      {quadro && quadro.id === idAtual ? (
+      {quadro && quadro.id === idAtual ? !ehDesenho(quadro) ? (
+        <Suspense fallback={<div className="vazio" role="status"><LoaderCircle className="girar"/>Abrindo o documento…</div>}>
+          <EditorDocumento key={quadro.id} ref={editor} arquivos={arquivos} driveDisponivel={!sessao?.web || sessao.configurado} quadro={quadro}
+            resumo={resumo ?? resumir(quadro)} onSalvo={aoSalvar} pegarComeco={pegarComeco} aoErro={falha}
+            abrirDrive={() => pedir({ tipo: 'drive', quadro: resumo ?? resumir(quadro) })} recarregar={reabrirAtual}/>
+        </Suspense>
+      ) : (
         <ReactFlowProvider key={quadro.id}>
           <Editor ref={editor} arquivos={arquivos} iaLocal={!sessao?.web} driveDisponivel={!sessao?.web || sessao.configurado} quadro={quadro} resumo={resumo ?? resumir(quadro)} onSalvo={aoSalvar}
             pegarPendentes={pegarPendentes} pegarComeco={pegarComeco} aoErro={falha} abrirDrive={() => pedir({ tipo: 'drive', quadro: resumo ?? resumir(quadro) })}
             recarregar={reabrirAtual}/>
         </ReactFlowProvider>
-      ) : iniciando || idAtual ? <div className="vazio" role="status"><LoaderCircle className="girar"/>Abrindo seus fluxos…</div> :
+      ) : iniciando || idAtual ? <div className="vazio" role="status"><LoaderCircle className="girar"/>Abrindo…</div> :
         <div className="vazio">{sessao?.web ? <InicioWeb/> : <Workflow size={36}/>}<h1>Por onde começamos?</h1>
-          <p>{sessao?.web ? 'Crie um fluxo em branco ou arraste um arquivo .fluxos.json para continuar.' :
-            'Descreva seu fluxo para a IA ou desenhe a primeira etapa.'}</p>
-          {sessao ? <button className="botao-primario" disabled={ocupado} onClick={() => criar()}><Plus size={17}/>{MODOS.fluxo.novo}</button> :
+          <p>{sessao?.web ? 'Escolha o que criar ou arraste um arquivo .fluxos.json ou .md para cá.' :
+            'Escolha o que criar ou abra um arquivo do computador.'}</p>
+          {sessao ? <div className="tipos-inicio">{TIPO_IDS.map(t => {
+            const { icone: Icone, nome, descricao } = ITENS[t];
+            return <button key={t} disabled={ocupado} onClick={() => void criar(undefined, undefined, t)}>
+              <Icone size={22}/><strong>{nome}</strong><small>{descricao}</small>
+            </button>;
+          })}</div> :
             <button className="botao-primario" onClick={() => location.reload()}>Tentar de novo</button>}
-          {sessao && <button className="abrir-inicio" disabled={ocupado} onClick={() => void criar(undefined, undefined, 'mapa')}>
-            <ICONE_TIPO.mapa size={17}/>{MODOS.mapa.novo}
-          </button>}
           {sessao && <button className="abrir-inicio" disabled={ocupado} onClick={() => void abrirArquivo()}>
             <FolderOpen size={17}/>Abrir do computador
           </button>}

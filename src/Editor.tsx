@@ -20,7 +20,7 @@ import {
 } from '@xyflow/react';
 import { toPng } from 'html-to-image';
 import { api } from './api';
-import { AlertCircle, ArrowDown, ArrowRight, Cloud, CloudCheck, HardDrive, LayoutDashboard, LoaderCircle, Shapes, Timer } from 'lucide-react';
+import { ArrowDown, ArrowRight, Cloud, Image as IconeImagem, LayoutDashboard, Shapes } from 'lucide-react';
 import { Menu } from './Controles';
 import type { Arquivos } from './arquivos';
 import { Downloads, baixar } from './Downloads';
@@ -33,6 +33,8 @@ import { FormaNo } from './FormaNo';
 import { Seletor, TIPO_ICONE, lembrarIcone } from './simbolos/Seletor';
 import { prepararIcones } from './simbolos/carregar';
 import { nomeBasico } from './simbolos/desenho';
+import { desenho } from './revisao';
+import { Situacao } from './Situacao';
 import { REGRAS, aplicar, arvoreMapa, corDoFilho, crescerParaTexto, editarNo, encenar, ramoCompleto, tamanhoPara, idsTocados, type Direcao, type Op, type Passo } from './operacoes';
 import { modoDe, type AcaoTecla } from './modos';
 import { SetaAresta } from './SetaAresta';
@@ -49,16 +51,17 @@ import {
   CORES,
   FORMAS,
   FORMA_IDS,
+  ehDesenho,
   novoId,
   type CorId,
   type FormaData,
   type FormaId,
   type FormaNode,
   type Lado,
-  type Quadro,
+  type QuadroDesenho,
   type QuadroResumo,
   type SetaEdge,
-  type TipoQuadro,
+  type TipoDesenho,
 } from './tipos';
 
 const tiposDeNo = { forma: FormaNo };
@@ -69,10 +72,10 @@ const DURACAO_MAXIMA = 8000;
 
 type CursorIa = { x: number; y: number; texto: string; visivel: boolean };
 
-type Estado = { nodes: FormaNode[]; edges: SetaEdge[]; tipo?: TipoQuadro };
+type Estado = { nodes: FormaNode[]; edges: SetaEdge[]; tipo?: TipoDesenho };
 export type ControleEditor = { salvar: () => Promise<boolean> };
 
-function serializar(nodes: FormaNode[], edges: SetaEdge[], tipo?: TipoQuadro) {
+function serializar(nodes: FormaNode[], edges: SetaEdge[], tipo?: TipoDesenho) {
   return JSON.stringify({
     tipo,
     nodes: nodes.map(({ selected, dragging, resizing, measured, ...no }) => no),
@@ -111,7 +114,7 @@ function SelecaoDesktop({ nos, children }: { nos: FormaNode[]; children: ReactNo
   }}>{children}</Panel>;
 }
 
-const DESENHO_VAZIO: Record<TipoQuadro, ReactNode> = {
+const DESENHO_VAZIO: Record<TipoDesenho, ReactNode> = {
   fluxo: (
     <svg viewBox="0 0 188 78" width="188" height="78" fill="none" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
       <path d="M43 37q11 1 26-1m-7-5 7 5-6 5m55-4q12 1 25-1m-6-5 7 5-7 5" stroke="#595565" strokeWidth="1.8"/>
@@ -137,7 +140,7 @@ type Props = {
   arquivos: Arquivos;
   iaLocal: boolean;
   driveDisponivel: boolean;
-  quadro: Quadro;
+  quadro: QuadroDesenho;
   ref?: Ref<ControleEditor>;
   resumo: QuadroResumo;
   aoErro: (e: unknown) => void;
@@ -367,7 +370,7 @@ export function Editor({ quadro, ref, arquivos, iaLocal, driveDisponivel, resumo
         });
       if (!montado.current) return;
       const base = { nome: atual.current.nome, nodes: getNodes(), edges: getEdges(), tipo: tipoAtual.current };
-      const final = aplicar(base, ops);
+      const final = aplicar(base, ops) as Omit<ReturnType<typeof aplicar>, 'tipo'> & Estado;
       setTipo(final.tipo);
 
       const tocados = new Set(idsTocados(ops));
@@ -451,6 +454,7 @@ export function Editor({ quadro, ref, arquivos, iaLocal, driveDisponivel, resumo
           const q = await api.abrir(quadro.id);
           if (!montado.current) return;
           if (pendente()) { conflito(); return; }
+          if (!ehDesenho(q)) return;
           receber(serializar(q.nodes, q.edges, q.tipo), q.nome, q.versao);
           setTipo(q.tipo);
           setNodes(q.nodes);
@@ -818,10 +822,7 @@ export function Editor({ quadro, ref, arquivos, iaLocal, driveDisponivel, resumo
   );
   // Um ponto de vista gravado em uma tela larga pode ficar completamente fora do celular.
   const vp = compacto ? undefined : quadro.viewport;
-  const temporario = resumo.armazenamento === 'temporario';
   const drive = resumo.armazenamento === 'drive';
-  const aguardando = gravando || (!construindo && pendente());
-  const formato = temporario ? 'Temporário' : drive ? 'Salvo no Drive' : 'Neste Mac';
 
   const ferramentas = nosSelecionados.length > 0 && !editandoId && !construindo && (
     <div className="barra-flutuante">
@@ -916,12 +917,8 @@ export function Editor({ quadro, ref, arquivos, iaLocal, driveDisponivel, resumo
                 onBlur={() => setNome(n => n.trim() || 'Sem título')}
                 onKeyDown={e => e.key === 'Enter' && e.currentTarget.blur()}
                 placeholder="Sem título" spellCheck={false}/>
-              <span className={'status' + (erro ? ' status-erro' : '')} role="status">
-                {erro ? <><AlertCircle/>Não salvo</> : construindo ? <><LoaderCircle className="girar"/>Desenhando…</> :
-                  aguardando ? <><LoaderCircle className="girar"/>Salvando…</> : <>
-                    {drive ? <CloudCheck/> : temporario ? <Timer/> : <HardDrive/>}{formato}
-                  </>}
-              </span>
+              <Situacao erro={!!erro} ocupado={construindo && 'Desenhando…'} salvando={gravando || (!construindo && pendente())}
+                armazenamento={resumo.armazenamento}/>
             </div>
             <div className="acoes">
               <button title="Desfazer (⌘Z)" aria-label="Desfazer" onClick={desfazer} disabled={construindo}><IconeDesfazer/></button>
@@ -934,8 +931,11 @@ export function Editor({ quadro, ref, arquivos, iaLocal, driveDisponivel, resumo
               <span className="divisor"/>
               {!drive && driveDisponivel && <button className="nuvem" title="Salvar no Google Drive" aria-label="Salvar no Google Drive"
                 disabled={construindo} onClick={abrirDrive}><Cloud size={17}/><span>Salvar no Drive</span></button>}
-              <Downloads arquivos={arquivos} quadroId={quadro.id} imagem={exportarPng} conteudo={documentoAtual}
-                nome={nome} nodes={nodes} edges={edges} animando={construindo} aoErro={aoErro}/>
+              <Downloads arquivos={arquivos} quadroId={quadro.id} conteudo={documentoAtual} nome={nome} marca={() => desenho({ nodes, edges })}
+                animando={construindo} aoErro={aoErro} extras={[{
+                  icone: IconeImagem, texto: 'Imagem PNG', dica: 'Para compartilhar', desabilitado: !nodes.length, acao: exportarPng,
+                  erro: 'Não foi possível gerar a imagem. Baixe o JSON para guardar as edições.',
+                }]}/>
             </div>
           </Panel>
           {erro && <Panel position="top-center" className="erro-salvar">

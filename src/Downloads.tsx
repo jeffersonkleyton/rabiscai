@@ -1,10 +1,12 @@
-import { useEffect, useEffectEvent, useMemo, useRef, useState } from 'react';
+import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
-import { Check, ChevronDown, Download, FileJson, Image, LoaderCircle, Save, SaveAll } from 'lucide-react';
+import { Check, ChevronDown, Download, FileJson, LoaderCircle, Save, SaveAll, type LucideIcon } from 'lucide-react';
 import { Menu } from './Controles';
 import { arquivoEditavel, cancelou, nomeArquivo, salvarArquivo, type Arquivos } from './arquivos';
-import { desenho } from './revisao';
 import type { Quadro } from './tipos';
+
+/** Formato que só um tipo de item oferece, como PNG no desenho e Markdown no documento. */
+export type Extra = { icone: LucideIcon; texto: string; dica: string; erro: string; desabilitado?: boolean; acao: () => unknown };
 
 export function baixar(url: string, nome: string, extensao: string) {
   const link = document.createElement('a');
@@ -14,8 +16,9 @@ export function baixar(url: string, nome: string, extensao: string) {
   if (url.startsWith('blob:')) setTimeout(() => URL.revokeObjectURL(url), 5000);
 }
 
-export function Downloads({ imagem, conteudo, nome, nodes, edges, animando, aoErro, arquivos, quadroId }: Pick<Quadro, 'nome' | 'nodes' | 'edges'> & {
-  imagem: () => Promise<void>; conteudo: () => Quadro; animando: boolean; aoErro: (e: unknown) => void;
+export function Downloads({ extras, conteudo, nome, marca, animando, aoErro, arquivos, quadroId }: {
+  /** Retrato do conteúdo (revisao.desenho), só calculado com um arquivo aberto, para saber se ele ficou para trás. */
+  marca: () => string; nome: string; extras: Extra[]; conteudo: () => Quadro; animando: boolean; aoErro: (e: unknown) => void;
   arquivos: Arquivos; quadroId: string;
 }) {
   const [ocupado, ocupar] = useState(false);
@@ -23,8 +26,7 @@ export function Downloads({ imagem, conteudo, nome, nodes, edges, animando, aoEr
   const timer = useRef<number | undefined>(undefined);
   const emCurso = useRef(false);
   const arquivo = arquivos.get(quadroId);
-  const mudou = useMemo(() => !!arquivo && (arquivo.nome !== (nome.trim() || 'Sem título') ||
-    arquivo.desenho !== desenho({ nodes, edges })), [arquivo, nome, nodes, edges]);
+  const mudou = !!arquivo && (arquivo.nome !== (nome.trim() || 'Sem título') || arquivo.desenho !== marca());
   const salvo = arquivo && !mudou;
   const titulo = arquivo ? (mudou ? 'Salvar alterações em ' : 'Salvo em ') + arquivo.acesso.name : 'Salvar no computador';
   useEffect(() => () => clearTimeout(timer.current), []);
@@ -82,10 +84,10 @@ export function Downloads({ imagem, conteudo, nome, nodes, edges, animando, aoEr
       botao={<><Download size={16}/><span>Baixar</span><ChevronDown size={14}/></>}>
       <button onClick={() => void gravar('como')}><SaveAll/><span>Salvar como…<small>Outra cópia editável</small></span></button>
       <button onClick={() => void gravar('baixar')}><FileJson/><span>JSON editável<small>Para reabrir no Rabiscaí</small></span></button>
-      <button disabled={!nodes.length} onClick={() => {
+      {extras.map(({ icone: Icone, texto, dica, erro, desabilitado, acao }) => <button key={texto} disabled={desabilitado} onClick={() => {
         ocupar(true);
-        imagem().catch(() => aoErro(Error('Não foi possível gerar a imagem. Baixe o JSON para guardar as edições.'))).finally(() => ocupar(false));
-      }}><Image/><span>Imagem PNG<small>Para compartilhar</small></span></button>
+        Promise.resolve().then(acao).catch(() => aoErro(Error(erro))).finally(() => ocupar(false));
+      }}><Icone/><span>{texto}<small>{dica}</small></span></button>)}
     </Menu>
     {mensagem && (!mudou || mensagem.download) &&
       <div className="aviso-arquivo" role="status"><Check size={15}/><span>{mensagem.texto}</span></div>}

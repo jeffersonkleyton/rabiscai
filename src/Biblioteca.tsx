@@ -1,15 +1,20 @@
 import { useEffect, useRef, useState } from 'react';
 import {
-  ChevronRight, Cloud, Ellipsis, ExternalLink, Folder, FolderInput, FolderOpen,
+  ChevronDown, ChevronRight, Cloud, Ellipsis, ExternalLink, Folder, FolderInput, FolderOpen,
   FolderPlus, HardDrive, History, LogOut, PanelLeftClose, Pencil, Plus, RefreshCw,
-  Network, Search, Timer, Trash2, Workflow, X, Plug, ShieldCheck, type LucideIcon,
+  Search, Timer, Trash2, X, Plug, ShieldCheck,
 } from 'lucide-react';
 import type { Sessao } from './api';
 import { Menu } from './Controles';
-import { MODOS } from './modos';
-import type { Biblioteca, Pasta, QuadroResumo, TipoQuadro } from './tipos';
+import { ITENS } from './itens';
+import { TIPO_IDS, type Biblioteca, type Pasta, type QuadroResumo, type TipoQuadro } from './tipos';
 
-export const ICONE_TIPO: Record<TipoQuadro, LucideIcon> = { fluxo: Workflow, mapa: Network };
+/** Opções de um menu de criação: ícone, nome e uma linha sobre cada tipo. */
+const opcoesNovo = (criar: (tipo: TipoQuadro) => void, sufixo = '') => TIPO_IDS.map(t => {
+  const { icone: Icone, nome, novo, descricao } = ITENS[t];
+  return <button key={t} onClick={() => criar(t)}><Icone/>
+    {sufixo ? novo + sufixo : <span>{nome}<small>{descricao}</small></span>}</button>;
+});
 
 export type Acao =
   | { tipo: 'pasta'; pasta?: Pasta }
@@ -25,7 +30,7 @@ type Props = {
   ocupada: boolean;
   entrar: () => void;
   selecionar: (id: string) => void;
-  criar: (pasta?: Pasta, tipo?: TipoQuadro) => void;
+  criar: (pasta?: Pasta, tipo?: TipoQuadro, nome?: string) => void;
   abrirArquivo: () => void;
   fechar: () => void;
   agir: (acao: Acao) => void;
@@ -65,7 +70,7 @@ export function Lateral({ biblioteca, sessao, atual, aberta, ocupada, entrar, se
 
   function item(q: QuadroResumo) {
     const ativo = atual === q.id;
-    const Icone = ICONE_TIPO[q.tipo ?? 'fluxo'];
+    const Icone = ITENS[q.tipo ?? 'fluxo'].icone;
     return <div key={q.id} className={'item-quadro' + (ativo ? ' ativo' : '')}>
       <button className="abrir-quadro" aria-current={ativo ? 'page' : undefined} onClick={() => { buscar(''); selecionar(q.id); }}>
         <Icone size={17} strokeWidth={1.75}/>
@@ -101,14 +106,15 @@ export function Lateral({ biblioteca, sessao, atual, aberta, ocupada, entrar, se
             <span title={p.nome}>{p.nome}</span><small>{filhos.length}</small>
           </button>
           <Menu texto={'Opções da pasta ' + p.nome} botao={<Ellipsis size={16}/>} classe="mais-acoes">
-            <button onClick={() => { buscar(''); criar(p); }}><Plus/>Novo fluxo aqui</button>
-            <button onClick={() => { buscar(''); criar(p, 'mapa'); }}><Network/>Novo mapa mental aqui</button>
+            {opcoesNovo(t => { buscar(''); criar(p, t); }, ' aqui')}
             <button onClick={() => agir({ tipo: 'pasta', pasta: p })}><Pencil/>Renomear pasta</button>
             <button className="perigo" onClick={() => agir({ tipo: 'excluirPasta', pasta: p })}><Trash2/>Remover pasta</button>
           </Menu>
         </div>
         {expandida && <div className="filhos">{filhos.length ? filhos.map(item) :
-          <button className="pasta-vazia" onClick={() => criar(p)}><Plus size={14}/>Criar fluxo aqui</button>}</div>}
+          <Menu classe="pasta-vazia" texto={'Criar na pasta ' + p.nome} botao={<><Plus size={14}/>Criar aqui</>}>
+            {opcoesNovo(t => criar(p, t))}
+          </Menu>}</div>}
       </div>;
     }).filter(Boolean);
     if (filtro && !grupos.length && !raizes.length) return null;
@@ -118,7 +124,7 @@ export function Lateral({ biblioteca, sessao, atual, aberta, ocupada, entrar, se
           <button className="botao-icone" title="Nova pasta" aria-label="Nova pasta" onClick={() => agir({ tipo: 'pasta' })}><FolderPlus size={16}/></button>}
       </div>
       {grupos}{raizes.map(item)}
-      {!grupos.length && !raizes.length && <span className="sem-itens">{tipo === 'drive' ? 'Nenhum fluxo nesta conta.' : 'Os novos fluxos ficam aqui.'}</span>}
+      {!grupos.length && !raizes.length && <span className="sem-itens">{tipo === 'drive' ? 'Nada nesta conta ainda.' : 'O que você criar aparece aqui.'}</span>}
     </section>;
   }
 
@@ -140,27 +146,33 @@ export function Lateral({ biblioteca, sessao, atual, aberta, ocupada, entrar, se
       <button className="botao-icone recolher" aria-label="Fechar biblioteca" title="Fechar biblioteca" onClick={fechar}><PanelLeftClose size={18}/></button>
     </div>
     <div className="criar">
-      <button className="botao-primario" onClick={() => { buscar(''); criar(); }} disabled={ocupada}><Plus size={18}/>{MODOS.fluxo.novo}</button>
+      <Menu classe="novo" texto="Criar" desabilitado={ocupada} botao={<><Plus size={18}/>Novo<ChevronDown size={15}/></>}>
+        {opcoesNovo(t => { buscar(''); criar(undefined, t); })}
+      </Menu>
       <button className="importar" title="Abrir do computador (⌘O / Ctrl+O)" aria-label="Abrir do computador" aria-keyshortcuts="Control+O Meta+O"
         onClick={() => { buscar(''); abrirArquivo(); }} disabled={ocupada}><FolderOpen size={17}/>Abrir</button>
     </div>
-    <button className="novo-mapa" onClick={() => { buscar(''); criar(undefined, 'mapa'); }} disabled={ocupada}>
-      <Network size={15}/>{MODOS.mapa.novo}
-    </button>
     <label className="busca"><Search size={16}/>
-      <input ref={campo} type="text" aria-label="Buscar fluxos e pastas" placeholder="Buscar fluxos" value={busca}
+      <input ref={campo} type="text" aria-label="Buscar ou criar" placeholder="Buscar ou criar" value={busca}
         onKeyDown={e => { if (e.key === 'Escape') { e.stopPropagation(); buscar(''); campo.current?.blur(); } }}
         onChange={e => buscar(e.target.value)}/>
       {busca ? <button aria-label="Limpar busca" onClick={() => buscar('')}><X size={15}/></button> : <kbd>⌘ K</kbd>}
     </label>
     <nav className="lista-quadros">
-      {grupos.some(Boolean) ? grupos : <div className="busca-vazia"><Search size={22}/>Nenhum fluxo encontrado<button onClick={() => buscar('')}>Limpar busca</button></div>}
+      {grupos.some(Boolean) ? grupos : <div className="busca-vazia"><Search size={22}/>Nada encontrado<button onClick={() => buscar('')}>Limpar busca</button></div>}
+      {busca.trim() && <div className="criar-busca">
+        <span>Criar "{busca.trim()}" como</span>
+        <div>{TIPO_IDS.map(t => {
+          const { icone: Icone, nome } = ITENS[t];
+          return <button key={t} disabled={ocupada} onClick={() => { const titulo = busca.trim(); buscar(''); criar(undefined, t, titulo); }}><Icone size={14}/>{nome}</button>;
+        })}</div>
+      </div>}
     </nav>
     <footer className="conta">
       {!conta ? <>
         <div className="aviso-temporario"><History size={16}/><strong>Modo temporário</strong></div>
         {sessao.web && !sessao.configurado ?
-          <p>Salve no computador para guardar seu fluxo. O login Google ainda não está disponível.</p> : <>
+          <p>Salve no computador para guardar seu trabalho. O login Google ainda não está disponível.</p> : <>
           <p>{sessao.web ? 'Rascunhos expiram após 12 horas sem uso. Salve no computador ou no Drive.' :
             'Salve no computador ou entre para usar o Google Drive.'}</p>
           <button className="google" onClick={entrar} disabled={ocupada}><img src="/google.svg" width="17" height="17" alt=""/>Entrar com Google</button>
