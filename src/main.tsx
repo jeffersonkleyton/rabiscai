@@ -6,6 +6,9 @@ import '@fontsource/kalam/400.css';
 import '@fontsource/kalam/700.css';
 import './estilo.css';
 import { App } from './App';
+import { iniciarTema } from './tema';
+
+iniciarTema();
 
 createRoot(document.getElementById('raiz')!).render(
   <StrictMode>
