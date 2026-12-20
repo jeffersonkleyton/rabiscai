@@ -1,4 +1,4 @@
-// Sobe o Rabiscaí web em http://127.0.0.1:4331 com D1, Durable Objects, limite e e-mail simulados.
+// Sobe o Rabiscaí web em http://127.0.0.1:4330 com D1, Durable Objects, limite e e-mail simulados.
 import { execFileSync, spawn } from 'node:child_process'
 import { chmodSync, existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'

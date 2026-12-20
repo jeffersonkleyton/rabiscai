@@ -1,8 +1,8 @@
 import { bindings, defineConfig, exports } from 'cf/config'
 import * as entrypoint from './src/worker.mjs' with { type: 'cf-worker' }
 
-// Em desenvolvimento (`npm run dev`), tudo roda local em 127.0.0.1:4331 e o Google volta para a raiz.
-const LOCAL = 'http://127.0.0.1:4331'
+// Em desenvolvimento (`npm run dev`), tudo roda local em 127.0.0.1:4330 e o Google volta para a raiz.
+const LOCAL = 'http://127.0.0.1:4330'
 /** O D1 simulado do desenvolvimento, o mesmo de scripts/dev.mjs. Nunca é o banco de produção. */
 const D1_LOCAL = '00000000-0000-4000-8000-000000000001'
 

@@ -8,5 +8,5 @@ export default defineConfig({
   build: { sourcemap: false },
   // Uma cópia de trabalho pode apontar o cache para fora do node_modules compartilhado.
   cacheDir: process.env.RABISCAI_VITE_CACHE || undefined,
-  server: { host: '127.0.0.1', port: 4331, strictPort: true },
+  server: { host: '127.0.0.1', port: 4330, strictPort: true },
 })

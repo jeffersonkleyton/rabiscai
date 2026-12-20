@@ -85,7 +85,7 @@ node --test testes/fluxos.test.mjs
 
 O login com Google no modo local precisa de um cliente OAuth próprio, configurado pela própria tela de login (fica em `~/.config/fluxos/google.json`, fora do projeto).
 
-Para a versão web com contas, rode `npm run dev` dentro de `nuvem/`. Ela abre em http://127.0.0.1:4331 com D1, Durable Objects e e-mail simulados. Os e-mails não saem da máquina. O terminal mostra o caminho do arquivo com o texto de cada um. Se existir `~/.config/fluxos/google.json`, o script gera o `nuvem/.dev.vars` com esse cliente e o login com Google também funciona.
+Para a versão web com contas, rode `npm run dev` dentro de `nuvem/`. Ela abre em http://127.0.0.1:4330 com D1, Durable Objects e e-mail simulados. Os e-mails não saem da máquina. O terminal mostra o caminho do arquivo com o texto de cada um. Se existir `~/.config/fluxos/google.json`, o script gera o `nuvem/.dev.vars` com esse cliente e o login com Google também funciona.
 
 ### Conectar um agente
 
