@@ -1,6 +1,6 @@
 import { Buffer } from 'node:buffer'
-import { Falha, ID, nomePasta, validar } from '../../servidor/dados.ts'
-import { novoId, resumir } from '../../src/tipos.ts'
+import { DOCUMENTO_MUDOU, Falha, ID, nomePasta, validar } from '../../servidor/dados.ts'
+import { ehDocumento, novoId, resumir } from '../../src/tipos.ts'
 import { aplicar, normalizar } from '../../src/operacoes.ts'
 import { resposta } from './seguranca.mjs'
 
@@ -134,7 +134,7 @@ export class Biblioteca {
     if (!id) {
       if (metodo === 'GET') return resposta((await this.listar()).quadros)
       if (metodo !== 'POST') throw ausente()
-      const documento = dados.documento ?? { nome: dados.nome || 'Sem título', tipo: dados.tipo, nodes: [], edges: [] }
+      const documento = dados.documento ?? { nome: dados.nome || 'Sem título', tipo: dados.tipo, nodes: [], edges: [], blocos: dados.blocos }
       const q = await this.criar(documento, dados.pastaId, dados.temporario)
       this.avisar({ tipo: 'lista' })
       if (dados.abrir !== false) this.abrir(q.id)
@@ -152,6 +152,15 @@ export class Biblioteca {
       this.avisar({ tipo: 'operacoes', quadroId: id, operacoes, origem, versao: quadro.versao })
       this.avisar({ tipo: 'lista' })
       return resposta({ quadro, operacoes })
+    }
+    if (sub === 'blocos' && metodo === 'POST' && mcp) {
+      if (!ehDocumento(antes.tipo)) throw new Falha(400, 'Este quadro não é um documento.')
+      if (dados.versao !== antes.versao) throw new Falha(409, DOCUMENTO_MUDOU)
+      const q = await this.gravar({ ...antes, blocos: dados.blocos })
+      this.avisar({ tipo: 'salvo', quadroId: id, origem })
+      this.avisar({ tipo: 'lista' })
+      this.abrir(id)
+      return resposta(resumir(q))
     }
     if (sub === 'mostrar' && metodo === 'POST') {
       this.abrir(id)

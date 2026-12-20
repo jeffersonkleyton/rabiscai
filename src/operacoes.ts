@@ -1,6 +1,6 @@
 import { iconeValido } from './simbolos/validar.ts';
 import dagre from '@dagrejs/dagre';
-import { CORES, CORES_RAMOS, FORMAS, TIPOS_QUADRO, novoId, type CorId, type FormaId, type FormaNode, type SetaEdge, type TipoQuadro } from './tipos.ts';
+import { CORES, CORES_RAMOS, FORMAS, TIPOS_QUADRO, ehDocumento, novoId, type CorId, type FormaId, type FormaNode, type SetaEdge, type TipoDesenho, type TipoQuadro } from './tipos.ts';
 
 export type Estado = { nome: string; nodes: FormaNode[]; edges: SetaEdge[]; tipo?: TipoQuadro };
 
@@ -34,7 +34,7 @@ export type Op =
   | { tipo: 'editar_seta'; id: string; texto?: string; tracejada?: boolean }
   | { tipo: 'apagar'; ids: string[] }
   | { tipo: 'renomear'; nome: string }
-  | { tipo: 'definir_tipo'; valor: TipoQuadro };
+  | { tipo: 'definir_tipo'; valor: TipoDesenho };
 
 // O que chega de fora (MCP, IA): campos opcionais e a operação "organizar".
 export type OpEntrada =
@@ -258,7 +258,7 @@ export function organizarMapa(estado: Estado): Op[] {
 }
 
 /** Regras de cada tipo de quadro que valem igual no servidor, no conector e na tela. */
-export const REGRAS: Record<TipoQuadro, {
+export const REGRAS: Record<TipoDesenho, {
   organizar: (estado: Estado, direcao?: Direcao) => Op[];
   /** Cor de uma forma criada sem cor, ligada ou não a outra. */
   corNova: (estado: Estado, forma: FormaId, origem?: string) => CorId;
@@ -268,6 +268,12 @@ export const REGRAS: Record<TipoQuadro, {
     organizar: organizarMapa,
     corNova: (estado, forma, origem) => (origem ? corDoFilho(estado, origem) : FORMAS[forma].cor),
   },
+};
+
+export const DOCUMENTO_SEM_FORMAS = 'Este item é um documento, não um quadro de desenho. Use ler_documento e editar_documento.';
+const regras = (tipo?: TipoQuadro) => {
+  if (ehDocumento(tipo)) throw new ErroOperacao(DOCUMENTO_SEM_FORMAS);
+  return REGRAS[tipo ?? 'fluxo'];
 };
 
 export type Ramo = { texto: string; icone?: string; cor?: CorId; filhos?: Ramo[] };
@@ -318,6 +324,7 @@ export function crescerParaTexto(n: FormaNode, e: Partial<Extract<Op, { tipo: 'e
 
 /** Resolve entradas soltas em operações completas e determinísticas, já com posição. */
 export function normalizar(estado: Estado, entradas: OpEntrada[]): Op[] {
+  regras(estado.tipo);
   const saida: Op[] = [];
   let atual = estado;
   const existe = (id: string) => atual.nodes.some((n) => n.id === id);
@@ -365,7 +372,7 @@ export function normalizar(estado: Estado, entradas: OpEntrada[]): Op[] {
           x ??= Math.round(desejada.x);
           y ??= Math.round(desejada.y);
         }
-        empurrar({ tipo: 'criar_forma', id, texto, forma, ...(e.icone && { icone: e.icone }), cor: e.cor ?? REGRAS[atual.tipo ?? 'fluxo'].corNova(atual, forma, e.ligar_de ?? pai.get(id)), x, y, largura, altura });
+        empurrar({ tipo: 'criar_forma', id, texto, forma, ...(e.icone && { icone: e.icone }), cor: e.cor ?? regras(atual.tipo).corNova(atual, forma, e.ligar_de ?? pai.get(id)), x, y, largura, altura });
         if (e.ligar_de) {
           if (!existe(e.ligar_de)) throw new ErroOperacao(`ligar_de aponta para forma inexistente: ${e.ligar_de}`);
           empurrar({ tipo: 'ligar', id: novoId(), de: e.ligar_de, para: id, texto: e.texto_seta });
@@ -388,11 +395,11 @@ export function normalizar(estado: Estado, entradas: OpEntrada[]): Op[] {
         empurrar(e);
         break;
       case 'organizar':
-        for (const op of REGRAS[atual.tipo ?? 'fluxo'].organizar(atual, e.direcao)) empurrar(op);
+        for (const op of regras(atual.tipo).organizar(atual, e.direcao)) empurrar(op);
         break;
       case 'definir_tipo': {
         const antes = atual.tipo ?? 'fluxo';
-        if (!Object.hasOwn(TIPOS_QUADRO, e.valor)) throw new ErroOperacao(`tipo de quadro desconhecido: ${e.valor}`);
+        if (!Object.hasOwn(TIPOS_QUADRO, e.valor) || ehDocumento(e.valor)) throw new ErroOperacao(`tipo de quadro desconhecido: ${e.valor}`);
         if (e.valor !== antes && atual.nodes.length) {
           throw new ErroOperacao(`Este quadro já tem um ${TIPOS_QUADRO[antes].nome}. Crie outro quadro para o ${TIPOS_QUADRO[e.valor].nome}.`);
         }

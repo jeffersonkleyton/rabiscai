@@ -2,18 +2,18 @@ import { iconeDoPainel } from './simbolos.ts';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { modoDe } from '../src/modos.ts';
 import { desenharForma } from '../src/rabisco.ts';
-import { CORES, documento, type Quadro } from '../src/tipos.ts';
+import { CORES, documento, ehDesenho, type Quadro, type QuadroDesenho } from '../src/tipos.ts';
 import { fluxo } from './eventos.ts';
 import { Falha, ID, validar } from './dados.ts';
 
 // O painel do Capivara recebe dados de desenho, nunca scripts, HTML ou acesso à biblioteca.
 // Cada referência vale só para uma tela publicada pelo conector e só para leitura, sem acesso aos demais quadros.
-type Painel = { quadro: Quadro; clientes: Set<ServerResponse>; visto: number };
+type Painel = { quadro: QuadroDesenho; clientes: Set<ServerResponse>; visto: number };
 const ativos = new Map<string, Painel>();
 const validade = 12 * 60 * 60 * 1000;
 const permitidos = new Set(['http://localhost:7360', 'http://127.0.0.1:7360']);
 
-function cena(q: Quadro) {
+function cena(q: Painel['quadro']) {
   const caixas = new Map(q.nodes.map((n) => [n.id, { x: n.position.x, y: n.position.y, w: n.width!, h: n.height! }]));
   const pares = new Set(q.edges.map((e) => JSON.stringify([e.source, e.target])));
   const formas = q.nodes.map(n => ({
@@ -40,6 +40,7 @@ export function publicar(ref: string, quadro: Quadro) {
     throw new Falha(400, 'Quadro inválido.');
   }
   const dados = { ...validar(quadro), id: quadro.id, atualizadoEm: quadro.atualizadoEm };
+  if (!ehDesenho(dados)) throw new Falha(400, 'O painel mostra só quadros de desenho.');
   const p = ativos.get(ref) ?? { quadro: dados, clientes: new Set<ServerResponse>(), visto: 0 };
   if (p.quadro.id !== dados.id) throw new Falha(409, 'Referência em uso.');
   p.quadro = dados;

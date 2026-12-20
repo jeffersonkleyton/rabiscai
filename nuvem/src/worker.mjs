@@ -28,7 +28,7 @@ async function rotear(req, env, ctx) {
   if (pathname === '/healthz' && ['GET', 'HEAD'].includes(metodo)) {
     return resposta({ ok: true, google: configurado(env) })
   }
-  if (!/^\/api\/(sessao|biblioteca|aberto|eventos|mcp|google\/(?:entrar|retorno|sair)|(?:quadros|pastas)(?:\/[a-z0-9-]{1,64}(?:\/(?:mover|operacoes|mostrar))?)?)$/.test(pathname)) {
+  if (!/^\/api\/(sessao|biblioteca|aberto|eventos|mcp|google\/(?:entrar|retorno|sair)|(?:quadros|pastas)(?:\/[a-z0-9-]{1,64}(?:\/(?:mover|operacoes|mostrar|blocos))?)?)$/.test(pathname)) {
     return resposta(undefined, 404)
   }
   if (!['GET', 'PUT', 'POST', 'DELETE'].includes(metodo)) return resposta(undefined, 405)
@@ -39,7 +39,7 @@ async function rotear(req, env, ctx) {
   if (req.headers.has('x-fluxos-sessao')) return resposta(undefined, 403)
   if (mcp) {
     const leitura = metodo === 'GET' && /^\/api\/(?:aberto|pastas|quadros(?:\/[a-z0-9-]{1,64})?)$/.test(pathname)
-    const escrita = metodo === 'POST' && /^\/api\/(?:pastas|quadros(?:\/[a-z0-9-]{1,64}\/(?:operacoes|mover|mostrar))?)$/.test(pathname)
+    const escrita = metodo === 'POST' && /^\/api\/(?:pastas|quadros(?:\/[a-z0-9-]{1,64}\/(?:operacoes|mover|mostrar|blocos))?)$/.test(pathname)
     if (tela !== 'mcp' || origem || (!leitura && !escrita)) return resposta(undefined, 403)
   } else {
     const callback = pathname === VOLTAR && metodo === 'GET'
@@ -47,7 +47,7 @@ async function rotear(req, env, ctx) {
     if (!callback && req.headers.get('sec-fetch-site') === 'cross-site') return resposta(undefined, 403)
     if (!callback && pathname !== EVENTOS && !/^tela-[a-z0-9-]{1,64}$/.test(tela)) return resposta(undefined, 403)
     if (metodo !== 'GET' && origem !== ORIGEM) return resposta(undefined, 403)
-    if (pathname.endsWith('/operacoes')) return resposta(undefined, 403)
+    if (/\/(?:operacoes|blocos)$/.test(pathname)) return resposta(undefined, 403)
     if (pathname === EVENTOS && (origem !== ORIGEM || metodo !== 'GET' || req.headers.get('Upgrade')?.toLowerCase() !== 'websocket')) {
       return resposta(undefined, 403)
     }

@@ -143,7 +143,7 @@ export const api: Connect.NextHandleFunction = async (req, res, next) => {
       if (metodo === 'GET') return responder(res, 200, (await e.enfileirar(() => e.listar())).quadros);
       if (metodo !== 'POST') return responder(res, 405);
       const d = await corpo(req);
-      const dados = d.documento ?? { nome: String(d.nome || 'Sem título'), tipo: d.tipo, nodes: [], edges: [] };
+      const dados = d.documento ?? { nome: String(d.nome || 'Sem título'), tipo: d.tipo, nodes: [], edges: [], blocos: d.blocos };
       const q = await e.enfileirar(() => e.criar(dados, d.abrir !== false, d.pastaId || undefined, !!d.temporario));
       return responder(res, 201, q);
     }
@@ -154,6 +154,10 @@ export const api: Connect.NextHandleFunction = async (req, res, next) => {
       }
       const r = await e.enfileirar(() => e.aplicar(id, operacoes, origem));
       return responder(res, 200, r);
+    }
+    if (sub === 'blocos' && metodo === 'POST') {
+      const { blocos, versao } = await corpo(req);
+      return responder(res, 200, await e.enfileirar(() => e.escreverBlocos(id, blocos, versao, origem)));
     }
     if (sub === 'mover' && metodo === 'POST') {
       const { pastaId, drive } = await corpo(req);

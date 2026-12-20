@@ -4,9 +4,9 @@ import { lstat, mkdir, readFile, readdir, realpath, rename, stat, writeFile } fr
 import { isAbsolute, join, dirname, resolve } from 'node:path';
 import { randomBytes, randomUUID } from 'node:crypto';
 import { homedir } from 'node:os';
-import { validar, nomePasta, ID } from '../servidor/dados.ts';
+import { DOCUMENTO_MUDOU, validar, nomePasta, ID } from '../servidor/dados.ts';
 import { aplicar, normalizar } from '../src/operacoes.ts';
-import { documento } from '../src/tipos.ts';
+import { documento, ehDocumento } from '../src/tipos.ts';
 
 export function conectorTucano(base, publicar) {
   let fila = Promise.resolve();
@@ -75,7 +75,7 @@ export function conectorTucano(base, publicar) {
     if (id && !init.method) return documento(await ler(arquivo(id)));
     const q = id ? await ler(arquivo(id)) : {
       id: randomUUID(), nome: dados.nome || 'Sem título', tipo: dados.tipo, nodes: [], edges: [], pastaId: dados.pastaId,
-      armazenamento: 'Tucano', painel: randomBytes(18).toString('hex'),
+      ...(dados.blocos !== undefined && { blocos: dados.blocos }), armazenamento: 'Tucano', painel: randomBytes(18).toString('hex'),
     };
     if (id && q.id !== id) throw Error('O identificador do quadro diverge do arquivo.');
     let operacoes;
@@ -83,13 +83,22 @@ export function conectorTucano(base, publicar) {
       operacoes = normalizar(q, dados.operacoes);
       Object.assign(q, aplicar(q, operacoes));
     } else if (sub === 'mover') q.pastaId = dados.pastaId;
-    else if (id && sub !== 'mostrar') throw Error('Operação inválida.');
+    else if (sub === 'blocos') {
+      if (!ehDocumento(q.tipo)) throw Error('Este quadro não é um documento.');
+      // A equipe não guarda revisão: a data da última gravação faz esse papel.
+      if (dados.versao !== q.atualizadoEm) throw Error(DOCUMENTO_MUDOU);
+      q.blocos = dados.blocos;
+    } else if (sub === 'mostrar' && ehDocumento(q.tipo)) {
+      throw Error('O painel da conversa mostra fluxogramas e mapas mentais. Para um documento, use ler_documento e responda no chat.');
+    } else if (id && sub !== 'mostrar') throw Error('Operação inválida.');
     if (sub !== 'mostrar') {
       Object.assign(q, validar(q));
       q.atualizadoEm = new Date().toISOString();
       await gravar(arquivo(q.id), q);
     }
     if (dados.abrir !== false) aberto = q.id;
+    // O painel desenha só quadros de desenho. Um documento fica na equipe e é lido pelo agente.
+    if (ehDocumento(q.tipo)) return { ...documento(q), armazenamento: 'Tucano', pastaId: q.pastaId };
     const aoVivo = await publicar({ ref: q.painel, quadro: documento(q) }).catch(() => false);
     const vista = { painel: q.painel, indisponivel: !aoVivo };
     return operacoes ? { quadro: documento(q), operacoes, ...vista } : { ...q, ...vista };

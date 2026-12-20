@@ -34,9 +34,18 @@ export type FormaNode = Node<FormaData, 'forma'>;
 export type SetaData = { texto?: string; tracejada?: boolean };
 export type SetaEdge = Edge<SetaData, 'seta'>;
 
-export const TIPOS_QUADRO = { fluxo: { nome: 'fluxograma' }, mapa: { nome: 'mapa mental' } } as const;
+// Todo item da biblioteca passa pelo mesmo armazenamento. `conteudo` diz o que ele guarda além do nome.
+export const TIPOS_QUADRO = {
+  fluxo: { nome: 'fluxograma', conteudo: 'desenho' },
+  mapa: { nome: 'mapa mental', conteudo: 'desenho' },
+  doc: { nome: 'documento', conteudo: 'blocos' },
+} as const satisfies Record<string, { nome: string; conteudo: 'desenho' | 'blocos' }>;
 export type TipoQuadro = keyof typeof TIPOS_QUADRO;
+export type TipoDesenho = { [K in TipoQuadro]: (typeof TIPOS_QUADRO)[K]['conteudo'] extends 'desenho' ? K : never }[TipoQuadro];
 export const TIPO_IDS = Object.keys(TIPOS_QUADRO) as TipoQuadro[];
+export const TIPOS_DESENHO = TIPO_IDS.filter((t) => TIPOS_QUADRO[t].conteudo === 'desenho') as TipoDesenho[];
+export const ehDocumento = (tipo?: TipoQuadro): tipo is Exclude<TipoQuadro, TipoDesenho> =>
+  TIPOS_QUADRO[tipo ?? 'fluxo'].conteudo === 'blocos';
 // Ordem em que os ramos de primeiro nível do mapa mental ganham cor.
 export const CORES_RAMOS = ['azul', 'verde', 'amarelo', 'rosa', 'lilas', 'laranja'] as const satisfies readonly CorId[];
 
@@ -49,6 +58,9 @@ export type Sessao = {
   pastaDrive?: string;
 };
 
+/** Bloco no formato JSON do BlockNote. A forma exata é validada no servidor (servidor/dados.ts). */
+export type Bloco = { id?: string; type: string; props?: Record<string, string | number | boolean>; content?: unknown; children?: Bloco[] };
+
 export type Quadro = {
   id: string;
   nome: string;
@@ -60,14 +72,18 @@ export type Quadro = {
   nodes: FormaNode[];
   edges: SetaEdge[];
   viewport?: Viewport;
+  /** Só em documentos. Quadros de desenho nunca têm blocos e documentos nunca têm formas. */
+  blocos?: Bloco[];
 };
-export type QuadroResumo = Omit<Quadro, 'nodes' | 'edges' | 'viewport'>;
+export type QuadroDesenho = Quadro & { tipo?: TipoDesenho };
+export const ehDesenho = (q: Quadro): q is QuadroDesenho => !ehDocumento(q.tipo);
+export type QuadroResumo = Omit<Quadro, 'nodes' | 'edges' | 'viewport' | 'blocos'>;
 export type Biblioteca = { quadros: QuadroResumo[]; pastas: Pasta[]; aviso?: string };
 
 export const resumir = ({ id, nome, atualizadoEm, armazenamento, pastaId, versao, tipo }: Quadro): QuadroResumo =>
   ({ id, nome, atualizadoEm, armazenamento, pastaId, versao, tipo });
 export const novoId = () => crypto.randomUUID();
 
-export function documento({ id, nome, atualizadoEm, tipo, nodes, edges, viewport }: Quadro) {
-  return { id, nome, atualizadoEm, tipo, nodes, edges, viewport };
+export function documento({ id, nome, atualizadoEm, tipo, nodes, edges, viewport, blocos }: Quadro) {
+  return { id, nome, atualizadoEm, tipo, nodes, edges, viewport, blocos };
 }

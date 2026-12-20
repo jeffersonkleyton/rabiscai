@@ -13,8 +13,10 @@ export type Arquivos = Map<string, Vinculo>;
 
 const filtro: Escolha = {
   id: 'fluxos',
-  types: [{ description: 'Fluxo editável', accept: { 'application/json': ['.json', '.fluxos'] } }],
+  types: [{ description: 'Arquivo editável do Rabiscaí', accept: { 'application/json': ['.json', '.fluxos'] } }],
 };
+const abrirTambem = { description: 'Texto em Markdown', accept: { 'text/markdown': ['.md', '.markdown'] } };
+export const markdown = (nome: string) => /\.(?:md|markdown)$/i.test(nome);
 export const limite = 4 * 1024 * 1024;
 const bloqueado = (e: unknown) => e instanceof DOMException && ['SecurityError', 'NotAllowedError'].includes(e.name);
 export const cancelou = (e: unknown) => e instanceof DOMException && e.name === 'AbortError';
@@ -34,14 +36,15 @@ export function prepararImportacao(dados: unknown, arquivo: string) {
   }
   const interno = Object.hasOwn(d, 'painel') || d.armazenamento === 'Tucano' ||
     (typeof d.id === 'string' && arquivo === d.id + '.json');
-  return { interno, conteudo: { nome: d.nome, ...(d.tipo !== undefined && { tipo: d.tipo }), nodes: d.nodes, edges: d.edges, viewport: d.viewport } };
+  return { interno, conteudo: { nome: d.nome, ...(d.tipo !== undefined && { tipo: d.tipo }), nodes: d.nodes, edges: d.edges, viewport: d.viewport,
+    ...(d.blocos !== undefined && { blocos: d.blocos }) } };
 }
 
 export async function escolherArquivo(): Promise<ArquivoAberto | undefined> {
   const navegador = window as JanelaArquivos;
   if (!navegador.showOpenFilePicker) return;
   try {
-    const [acesso] = await navegador.showOpenFilePicker({ ...filtro, multiple: false });
+    const [acesso] = await navegador.showOpenFilePicker({ ...filtro, types: [...filtro.types, abrirTambem], multiple: false });
     if (!acesso) throw new DOMException('Cancelado', 'AbortError');
     return { acesso, arquivo: await acesso.getFile() };
   } catch (e) {

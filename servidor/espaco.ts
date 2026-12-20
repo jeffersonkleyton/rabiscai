@@ -3,8 +3,8 @@ import path from 'node:path';
 import { randomBytes } from 'node:crypto';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { aplicar, normalizar, type OpEntrada } from '../src/operacoes.ts';
-import { novoId, resumir, type Biblioteca, type Pasta, type Quadro } from '../src/tipos.ts';
-import { Falha, ID, nomePasta, validar } from './dados.ts';
+import { ehDocumento, novoId, resumir, type Biblioteca, type Pasta, type Quadro } from '../src/tipos.ts';
+import { DOCUMENTO_MUDOU, Falha, ID, nomePasta, validar } from './dados.ts';
 import { Eventos } from './eventos.ts';
 import type { Autorizacao } from './google.ts';
 import type { Drive } from './drive.ts';
@@ -127,6 +127,19 @@ export class Espaco {
     this.eventos.emitir({ tipo: 'operacoes', quadroId: id, operacoes, origem, versao: quadro.versao! });
     this.eventos.emitir({ tipo: 'lista' });
     return { quadro, operacoes };
+  }
+
+  // A escrita de um agente leva a revisão que ele leu. Edições feitas depois nunca são sobrescritas.
+  async escreverBlocos(id: string, blocos: unknown, versao: unknown, origem: string) {
+    const antes = await this.ler(id);
+    if (!ehDocumento(antes.tipo)) throw new Falha(400, 'Este quadro não é um documento.');
+    if (versao !== antes.versao) throw new Falha(409, DOCUMENTO_MUDOU);
+    const q = await this.gravar({ ...antes, blocos: blocos as Quadro['blocos'] });
+    this.aberto = id;
+    this.eventos.emitir({ tipo: 'salvo', quadroId: id, origem });
+    this.eventos.emitir({ tipo: 'lista' });
+    this.eventos.emitir({ tipo: 'abrir', quadroId: id });
+    return resumir(q);
   }
 
   async mover(id: string, pastaId?: string, paraDrive = false) {
