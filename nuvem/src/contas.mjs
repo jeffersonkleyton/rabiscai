@@ -76,22 +76,26 @@ export async function entrarComSenha(db, dados) {
   const senha = typeof dados.senha === 'string' && dados.senha.length <= 512 ? dados.senha : ''
   const linha = email.length <= 320 && await db.prepare('SELECT * FROM contas WHERE email = ?').bind(email).first()
   const certa = await conferirSenha(linha?.senha, senha)
-  if (!linha || !linha.senha) throw new Falha(401, INCORRETOS)
   const agora = Date.now()
+  // O bloqueio é decidido no UPDATE, porque logins simultâneos leram a linha antes da derivação.
   // Durante o bloqueio, a resposta é a mesma de uma senha errada, para não revelar que o e-mail existe.
-  if (linha.bloqueio_ate > agora) throw new Falha(401, INCORRETOS)
   if (!certa) {
+    // Sem conta ou sem senha, o id vazio não acha linha, e toda recusa faz as mesmas idas ao banco.
     await db.prepare(`
       UPDATE contas SET
         falhas = CASE WHEN falhas + 1 >= ?1 THEN 0 ELSE falhas + 1 END,
-        bloqueio_ate = CASE WHEN falhas + 1 >= ?1 THEN ?2 ELSE NULL END
-      WHERE id = ?3
-    `).bind(TENTATIVAS, agora + BLOQUEIO, linha.id).run()
+        bloqueio_ate = CASE WHEN falhas + 1 >= ?1 THEN ?2 ELSE bloqueio_ate END
+      WHERE id = ?3 AND (bloqueio_ate IS NULL OR bloqueio_ate <= ?4)
+    `).bind(TENTATIVAS, agora + BLOQUEIO, linha?.senha ? linha.id : '', agora).run()
     throw new Falha(401, INCORRETOS)
   }
-  return db.prepare(`
-    UPDATE contas SET falhas = 0, bloqueio_ate = NULL, ultimo_acesso_em = ?1 WHERE id = ?2 RETURNING *
-  `).bind(agoraIso(), linha.id).first()
+  // Exigir o hash conferido recusa o login se uma redefinição ou o Google trocou a senha durante a derivação.
+  const entrou = await db.prepare(`
+    UPDATE contas SET falhas = 0, bloqueio_ate = NULL, ultimo_acesso_em = ?1
+    WHERE id = ?2 AND senha = ?3 AND (bloqueio_ate IS NULL OR bloqueio_ate <= ?4) RETURNING *
+  `).bind(new Date(agora).toISOString(), linha.id, linha.senha, agora).first()
+  if (!entrou) throw new Falha(401, INCORRETOS)
+  return entrou
 }
 
 export async function geracaoAtual(db, id) {
