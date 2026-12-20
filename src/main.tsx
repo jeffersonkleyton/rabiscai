@@ -4,6 +4,7 @@ import '@xyflow/react/dist/style.css';
 import '@fontsource-variable/dm-sans';
 import '@fontsource/kalam/400.css';
 import '@fontsource/kalam/700.css';
+import './tema.css';
 import './estilo.css';
 import { App } from './App';
 import { iniciarTema } from './tema';

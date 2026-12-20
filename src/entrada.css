@@ -4,40 +4,40 @@
   display: flex; flex-direction: column; align-items: center; justify-content: safe center; gap: 18px;
   padding: max(28px, env(safe-area-inset-top)) 16px max(28px, env(safe-area-inset-bottom));
   background:
-    radial-gradient(circle at 12% 18%, #efe9ff 0, transparent 34%),
-    radial-gradient(circle at 88% 82%, #e3f6ed 0, transparent 36%),
-    radial-gradient(circle at 82% 10%, #fff3d6 0, transparent 26%),
+    radial-gradient(circle at 12% 18%, var(--quadro-lilas-fundo, #efe9ff) 0, transparent 34%),
+    radial-gradient(circle at 88% 82%, var(--quadro-verde-fundo, #e3f6ed) 0, transparent 36%),
+    radial-gradient(circle at 82% 10%, var(--quadro-amarelo-fundo, #fff3d6) 0, transparent 26%),
     var(--papel);
 }
 .entrada-cartao {
   width: min(380px, 100%); display: flex; flex-direction: column; gap: 14px;
-  padding: 28px 26px 24px; background: white; border: 1px solid var(--linha); border-radius: 20px; box-shadow: var(--sombra);
+  padding: 28px 26px 24px; background: var(--superficie); border: 1px solid var(--linha); border-radius: 20px; box-shadow: var(--sombra);
 }
 .entrada-marca { display: flex; align-items: center; gap: 9px; font: 700 21px 'Kalam', cursive; }
 .entrada-marca .simbolo { width: 30px; height: 30px; }
 .entrada h1 { margin: 4px 0 0; font-size: 21px; font-weight: 680; letter-spacing: -.4px; }
-.entrada-texto { margin: -6px 0 0; color: #656477; line-height: 1.55; }
+.entrada-texto { margin: -6px 0 0; color: var(--tinta-media, #656477); line-height: 1.55; }
 .entrada form { display: flex; flex-direction: column; gap: 13px; }
 .entrada label, .entrada .campo { display: grid; gap: 6px; font-size: 13px; font-weight: 540; }
 .entrada .campo small { color: var(--tinta-suave); font-weight: 450; font-size: 12px; }
 .entrada input {
-  width: 100%; min-width: 0; height: 42px; padding: 0 12px; border: 1px solid #d7d4de; background: #fff;
+  width: 100%; min-width: 0; height: 42px; padding: 0 12px; border: 1px solid var(--linha-forte, #d7d4de); background: var(--superficie);
   border-radius: 10px; font-weight: 450; font-size: 15px;
 }
-.entrada input:focus { outline: 3px solid var(--destaque-claro); border-color: #9584d9; }
+.entrada input:focus { outline: 3px solid var(--destaque-claro); border-color: var(--destaque-borda, #9584d9); }
 .campo-senha { position: relative; display: flex; }
 .campo-senha input { padding-right: 44px; }
 .campo-senha .botao-icone { position: absolute; right: 5px; top: 5px; }
 .entrada .botao-primario { height: 42px; font-size: 14.5px; }
-.entrada-erro { margin: 0; color: #b63252; font-size: 13px; line-height: 1.45; }
+.entrada-erro { margin: 0; color: var(--perigo, #b63252); font-size: 13px; line-height: 1.45; }
 .divisor-ou { display: flex; align-items: center; gap: 10px; color: var(--tinta-suave); font-size: 12px; }
 .divisor-ou::before, .divisor-ou::after { content: ''; flex: 1; height: 1px; background: var(--linha); }
-.entrada-secundario { height: 40px; border-radius: 10px; background: var(--destaque-claro); color: #4f3aa3; font-weight: 600; font-size: 13.5px; }
-.entrada-secundario:hover { background: #e4ddf8; }
-.entrada-link { color: #655d79; font-size: 12.5px; padding: 4px 2px; }
+.entrada-secundario { height: 40px; border-radius: 10px; background: var(--destaque-claro); color: var(--destaque-texto, #4f3aa3); font-weight: 600; font-size: 13.5px; }
+.entrada-secundario:hover { background: var(--destaque-fundo, #e4ddf8); }
+.entrada-link { color: var(--tinta-media, #655d79); font-size: 12.5px; padding: 4px 2px; }
 .entrada-link:hover { color: var(--tinta); text-decoration: underline; }
-.entrada-link.esqueci { align-self: flex-start; margin-top: -5px; color: #5b47b4; }
-.entrada-rodape { display: flex; align-items: center; gap: 8px; color: #a09fae; }
+.entrada-link.esqueci { align-self: flex-start; margin-top: -5px; color: var(--destaque-texto, #5b47b4); }
+.entrada-rodape { display: flex; align-items: center; gap: 8px; color: var(--tinta-fraca, #a09fae); }
 
 /* Na lateral, o Drive de quem entrou com senha numa conta que também tem Google. */
 .entrar-drive { display: grid; gap: 9px; padding: 4px 8px 6px 10px; }

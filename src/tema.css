@@ -1,0 +1,96 @@
+/*
+  Camada de cores do Rabiscaí. Toda cor das folhas de estilo e do quadro passa por aqui.
+
+  Dois tipos de variável:
+  - de base (--tinta, --papel...): têm valor nos dois temas e valem igual em todo lugar;
+  - de função (--destaque-texto, --quadro-azul-fundo...): só o tema escuro dá valor. No claro elas ficam
+    vazias e cada regra usa a cor escrita como reserva, em var(--destaque-texto, #cor). Assim o tema claro
+    continua com os tons exatos de antes, que variam um pouco de um lugar para outro.
+
+  [data-theme=light] também vale dentro da página: a imagem PNG é montada num trecho claro mesmo com a
+  página no escuro. Por isso o bloco claro esvazia de novo cada variável de função.
+  O tema escuro não vale na impressão, que sai sempre clara.
+*/
+:root, [data-theme=light] {
+  color-scheme: light;
+  --tinta: #272637;
+  --tinta-suave: #707181;
+  --linha: #e7e6ec;
+  --destaque: #6b53cc;
+  --destaque-claro: #eeeafa;
+  --papel: #fbfaf7;
+  --hover: #f3f3f7;
+  --sombra: 0 1px 3px #2c29340a, 0 6px 20px -6px #39354b1c;
+  --superficie: #fff;
+  --sobre-destaque: #fff;
+
+  --superficie-suave: initial; --superficie-hover: initial; --pilula-ativa: initial; --cabecalho: initial;
+  --linha-forte: initial; --linha-hover: initial; --rolagem: initial;
+  --tinta-media: initial; --tinta-fraca: initial; --titulo: initial; --icone: initial; --icone-forte: initial;
+  --foco: initial; --anel-foco: initial;
+  --destaque-forte: initial; --destaque-texto: initial; --destaque-texto-suave: initial; --destaque-fundo: initial; --destaque-borda: initial;
+  --perigo: initial; --perigo-fundo: initial; --perigo-borda: initial; --perigo-solido: initial; --perigo-solido-hover: initial;
+  --ok: initial; --ok-fundo: initial; --ok-borda: initial;
+  --solido: initial; --solido-hover: initial; --sobre-solido: initial;
+  --traco-desenho: initial; --veu: initial; --veu-claro: initial; --cursor-ia: initial; --mais-borda: initial; --rabisco-fundo: initial;
+  --sombra-botao: initial; --sombra-leve: initial; --sombra-menu: initial; --sombra-dialogo: initial;
+  --sombra-lateral: initial; --sombra-ia: initial; --sombra-nota: initial;
+  --realce-cinza: initial; --realce-marrom: initial; --realce-marrom-fundo: initial; --realce-vermelho: initial; --realce-laranja: initial;
+  --realce-amarelo: initial; --realce-verde: initial; --realce-azul: initial; --realce-roxo: initial; --realce-rosa: initial;
+  --quadro-branco-fundo: initial; --quadro-branco-borda: initial; --quadro-branco-texto: initial;
+  --quadro-azul-fundo: initial; --quadro-azul-borda: initial; --quadro-azul-texto: initial;
+  --quadro-verde-fundo: initial; --quadro-verde-borda: initial; --quadro-verde-texto: initial;
+  --quadro-amarelo-fundo: initial; --quadro-amarelo-borda: initial; --quadro-amarelo-texto: initial;
+  --quadro-laranja-fundo: initial; --quadro-laranja-borda: initial; --quadro-laranja-texto: initial;
+  --quadro-rosa-fundo: initial; --quadro-rosa-borda: initial; --quadro-rosa-texto: initial;
+  --quadro-lilas-fundo: initial; --quadro-lilas-borda: initial; --quadro-lilas-texto: initial;
+  --quadro-cinza-fundo: initial; --quadro-cinza-borda: initial; --quadro-cinza-texto: initial;
+  --quadro-contorno: initial; --quadro-seta: initial; --quadro-selecionada: initial;
+  --quadro-pontos: initial; --quadro-tracejado: initial; --quadro-mascara: initial;
+}
+
+@media not print {
+  [data-theme=dark] {
+    color-scheme: dark;
+    /* Papel quente, nunca preto puro. Os pastéis do claro viram fundos escuros tingidos com texto claro. */
+    --tinta: #ece9e2;
+    --tinta-suave: #aaa69d;
+    --linha: #3a3834;
+    --destaque: #a898f0;
+    --destaque-claro: #353050;
+    --papel: #1d1c1a;
+    --hover: #312f2c;
+    --sombra: 0 1px 3px #00000040, 0 6px 20px -6px #00000080;
+    --superficie: #262523;
+    --sobre-destaque: #1b1830;
+
+    --superficie-suave: #2e2d2a; --superficie-hover: #2c2b28; --pilula-ativa: #3b3935; --cabecalho: #262523f5;
+    --linha-forte: #48453f; --linha-hover: #5a5650; --rolagem: #4a4742;
+    --tinta-media: #bdb9b0; --tinta-fraca: #9b978f; --titulo: #ece9e2; --icone: #b5b1a8; --icone-forte: #dcd8d0;
+    --foco: #b3a5f5; --anel-foco: #3e3762;
+    --destaque-forte: #bcaef7; --destaque-texto: #bcaff8; --destaque-texto-suave: #a9a1cc; --destaque-fundo: #2f2b44; --destaque-borda: #5e5592;
+    --perigo: #f2949f; --perigo-fundo: #3a2327; --perigo-borda: #6b3a42; --perigo-solido: #c24a5f; --perigo-solido-hover: #cf5b6f;
+    --ok: #94d6b1; --ok-fundo: #1e2f26; --ok-borda: #335a45;
+    --solido: #e4e0d7; --solido-hover: #f1ede5; --sobre-solido: #1d1c1a;
+    --traco-desenho: #d8d4cc; --veu: #000000a6; --veu-claro: #1d1c1acc; --cursor-ia: #a898f0; --mais-borda: #45537a; --rabisco-fundo: #21201e;
+    --sombra-botao: 0 1px 2px #0000004d; --sombra-leve: 0 1px 2px #00000040;
+    --sombra-menu: 0 8px 30px #00000073, 0 1px 3px #00000059; --sombra-dialogo: 0 16px 60px #0000008c;
+    --sombra-lateral: 5px 0 40px #00000080; --sombra-ia: 0 0 0 3px #a898f01f, 0 6px 20px #00000059;
+    --sombra-nota: drop-shadow(0 6px 10px rgba(0, 0, 0, 0.45));
+    --realce-cinza: #b7bcc5; --realce-marrom: #d4ab8c; --realce-marrom-fundo: #3a2e25; --realce-vermelho: #f2949f; --realce-laranja: #f2ac74;
+    --realce-amarelo: #e9c763; --realce-verde: #8bd3aa; --realce-azul: #9dbcf5; --realce-roxo: #bcaff8; --realce-rosa: #f0a2c5;
+
+    /* Quadro: as mesmas cores da paleta clara (src/tipos.ts), na ordem fundo, borda, texto. */
+    --quadro-branco-fundo: #2a2926; --quadro-branco-borda: #615e57; --quadro-branco-texto: #ece9e2;
+    --quadro-azul-fundo: #1f2a3c; --quadro-azul-borda: #6d8fd6; --quadro-azul-texto: #c6d8fb;
+    --quadro-verde-fundo: #1c3026; --quadro-verde-borda: #5aa97c; --quadro-verde-texto: #bde8cd;
+    --quadro-amarelo-fundo: #35301d; --quadro-amarelo-borda: #c4a447; --quadro-amarelo-texto: #f1da94;
+    --quadro-laranja-fundo: #39291c; --quadro-laranja-borda: #d08f5d; --quadro-laranja-texto: #f6cba5;
+    --quadro-rosa-fundo: #3a2129; --quadro-rosa-borda: #cc7c97; --quadro-rosa-texto: #f4c1d2;
+    --quadro-lilas-fundo: #2b2541; --quadro-lilas-borda: #9883dd; --quadro-lilas-texto: #d8cdfb;
+    --quadro-cinza-fundo: #2a2c30; --quadro-cinza-borda: #7b8491; --quadro-cinza-texto: #d3d8e0;
+    /* A tinta escura da caneta e o contorno da forma branca viram claros; setas e seleção também. */
+    --quadro-contorno: #d8d4cc; --quadro-seta: #b3afa7; --quadro-selecionada: #8fb0f5;
+    --quadro-pontos: #3a3834; --quadro-tracejado: #5b5850; --quadro-mascara: rgba(29, 28, 26, 0.7);
+  }
+}
