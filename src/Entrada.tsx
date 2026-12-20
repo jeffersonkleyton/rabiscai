@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
 import { Eye, EyeOff } from 'lucide-react';
 import { api, type Sessao } from './api';
-import { erroDe } from './Controles';
+import { EscolherTema, erroDe } from './Controles';
 import { Simbolo } from './Icones';
 import './entrada.css';
 
@@ -118,6 +118,7 @@ export function Entrada({ token, google, aviso, aoEntrar, entrarGoogle, semConta
       <button type="button" className="entrada-link" onClick={semConta}>Usar sem conta</button>
       <span aria-hidden="true">·</span>
       <button type="button" className="entrada-link" onClick={privacidade}>Como usamos seus dados</button>
+      <EscolherTema/>
     </div>
   </div>;
 }

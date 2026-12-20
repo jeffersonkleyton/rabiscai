@@ -5,7 +5,7 @@ import {
   Search, Trash2, X, Plug, ShieldCheck,
 } from 'lucide-react';
 import type { Sessao } from './api';
-import { Menu } from './Controles';
+import { EscolherTema, Menu } from './Controles';
 import { Simbolo } from './Icones';
 import { ITENS } from './itens';
 import { guardar, LUGARES, mostrarVazio, ORDEM, podeGuardar, type Modo } from './lugares';
@@ -143,6 +143,7 @@ export function Lateral({ biblioteca, sessao, modo, atual, aberta, ocupada, entr
     <div className="lateral-topo">
       <Simbolo/>
       <span className="marca">Rabiscaí</span>
+      <EscolherTema/>
       <button className="botao-icone" title="Atualizar biblioteca" aria-label="Atualizar biblioteca" onClick={atualizar}><RefreshCw size={15}/></button>
       <button className="botao-icone recolher" aria-label="Fechar biblioteca" title="Fechar biblioteca" onClick={fechar}><PanelLeftClose size={18}/></button>
     </div>

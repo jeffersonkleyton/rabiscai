@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { X } from 'lucide-react';
+import { Check, Moon, Sun, SunMoon, X, type LucideIcon } from 'lucide-react';
+import { ESCOLHAS_TEMA, escolherTema, useTema, type EscolhaTema } from './tema';
 
 export function Menu({ texto, botao, children, classe = '', desabilitado }: {
   texto: string; botao: ReactNode; children: ReactNode; classe?: string; desabilitado?: boolean;
@@ -29,6 +30,25 @@ export function Menu({ texto, botao, children, classe = '', desabilitado }: {
     </button>
     {aberto && <div className={'opcoes' + (acima ? ' acima' : '')} onClick={() => abrir(false)}>{children}</div>}
   </div>;
+}
+
+const TEMAS: Record<EscolhaTema, { nome: string; dica?: string; icone: LucideIcon }> = {
+  claro: { nome: 'Claro', icone: Sun },
+  escuro: { nome: 'Escuro', icone: Moon },
+  auto: { nome: 'Automático', dica: 'Segue o sistema', icone: SunMoon },
+};
+
+export function EscolherTema() {
+  const { escolha } = useTema();
+  const { nome, icone: Icone } = TEMAS[escolha];
+  return <Menu classe="tema" texto={'Tema ' + nome.toLowerCase()} botao={<Icone size={16}/>}>
+    {ESCOLHAS_TEMA.map((e) => {
+      const { nome, dica, icone: Opcao } = TEMAS[e];
+      return <button key={e} aria-pressed={escolha === e} onClick={() => escolherTema(e)}>
+        <Opcao/><span>{nome}{dica && <small>{dica}</small>}</span>{escolha === e && <Check className="marcado"/>}
+      </button>;
+    })}
+  </Menu>;
 }
 
 export function Dialogo({ titulo, fechar, children }: { titulo: string; fechar: () => void; children: ReactNode }) {

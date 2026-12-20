@@ -185,6 +185,10 @@ kbd { font: 500 11px/1 'DM Sans Variable', sans-serif; color: var(--tinta-suave)
 .opcoes .perigo, .opcoes .perigo svg, .dialogo p[role=alert] { color: var(--perigo, #b63252); }
 .opcoes .perigo:hover { background: var(--perigo-fundo, #fff1f3); }
 .opcoes small { display: block; margin-top: 1px; }
+.tema .opcoes { min-width: 200px; }
+.tema .opcoes .marcado { margin-left: auto; color: var(--destaque); }
+.lateral-topo .tema { position: static; }
+.lateral-topo .tema .opcoes { right: 12px; top: 54px; }
 @keyframes abrir { from { opacity: 0; transform: translateY(-3px); } }
 .dialogo { width: min(405px, calc(100vw - 30px)); padding: 0; background: var(--superficie); color: var(--tinta); border-radius: 19px; border: 1px solid var(--linha); box-shadow: var(--sombra-dialogo, 0 12px 66px #1d173420); animation: abrir .2s ease; }
 .dialogo::backdrop { background: var(--veu, #201e353d); backdrop-filter: blur(2px); }
