@@ -10,6 +10,8 @@ const fluxosApi = (): Plugin => ({
 
 export default defineConfig({
   plugins: [react(), fluxosApi()],
+  // Uma cópia de trabalho pode apontar o cache para fora do node_modules compartilhado.
+  cacheDir: process.env.RABISCAI_VITE_CACHE || undefined,
   server: {
     host: '127.0.0.1', port: 4330, strictPort: true,
     watch: { ignored: ['**/quadros/**'] },
