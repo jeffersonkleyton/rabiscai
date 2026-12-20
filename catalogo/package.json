@@ -1,0 +1,17 @@
+{
+  "name": "fluxos-catalogo",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "gerar": "node gerar.mjs"
+  },
+  "dependencies": {
+    "@iconify-json/lucide": "^1.2.168",
+    "@iconify-json/mdi": "^1.2.3",
+    "@iconify-json/simple-icons": "^1.2.107",
+    "@iconify-json/tabler": "^1.2.53",
+    "@xmldom/xmldom": "^0.9.12",
+    "svgpath": "^2.7.3"
+  }
+}

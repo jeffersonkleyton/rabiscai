@@ -1,0 +1,167 @@
+{
+  "id": "exemplo-de-fluxo",
+  "nome": "Exemplo: cadastro",
+  "atualizadoEm": "2026-12-19T15:32:51.367Z",
+  "nodes": [
+    {
+      "id": "a",
+      "type": "forma",
+      "position": {
+        "x": 0,
+        "y": 0
+      },
+      "width": 160,
+      "height": 52,
+      "data": {
+        "texto": "Início",
+        "forma": "pilula",
+        "cor": "verde"
+      }
+    },
+    {
+      "id": "b",
+      "type": "forma",
+      "position": {
+        "x": -4,
+        "y": 132
+      },
+      "width": 168,
+      "height": 64,
+      "data": {
+        "texto": "Pessoa preenche o cadastro",
+        "forma": "retangulo",
+        "cor": "branco"
+      }
+    },
+    {
+      "id": "c",
+      "type": "forma",
+      "position": {
+        "x": 12,
+        "y": 276
+      },
+      "width": 136,
+      "height": 136,
+      "data": {
+        "texto": "E-mail válido?",
+        "forma": "losango",
+        "cor": "amarelo"
+      }
+    },
+    {
+      "id": "d",
+      "type": "forma",
+      "position": {
+        "x": -4,
+        "y": 492
+      },
+      "width": 168,
+      "height": 64,
+      "data": {
+        "texto": "Envia boas-vindas",
+        "forma": "retangulo",
+        "cor": "azul"
+      }
+    },
+    {
+      "id": "e",
+      "type": "forma",
+      "position": {
+        "x": 248,
+        "y": 312
+      },
+      "width": 168,
+      "height": 64,
+      "data": {
+        "texto": "Mostra erro",
+        "forma": "retangulo",
+        "cor": "rosa"
+      }
+    },
+    {
+      "id": "f",
+      "type": "forma",
+      "position": {
+        "x": 260,
+        "y": 120
+      },
+      "width": 168,
+      "height": 120,
+      "data": {
+        "texto": "Lembrar: validar também o celular",
+        "forma": "nota",
+        "cor": "amarelo"
+      }
+    }
+  ],
+  "edges": [
+    {
+      "id": "1",
+      "type": "seta",
+      "source": "a",
+      "sourceHandle": "bottom",
+      "target": "b",
+      "targetHandle": "top",
+      "markerEnd": {
+        "type": "arrowclosed",
+        "width": 18,
+        "height": 18,
+        "color": "#8b95a7"
+      }
+    },
+    {
+      "id": "2",
+      "type": "seta",
+      "source": "b",
+      "sourceHandle": "bottom",
+      "target": "c",
+      "targetHandle": "top",
+      "markerEnd": {
+        "type": "arrowclosed",
+        "width": 18,
+        "height": 18,
+        "color": "#8b95a7"
+      }
+    },
+    {
+      "id": "3",
+      "type": "seta",
+      "source": "c",
+      "sourceHandle": "bottom",
+      "target": "d",
+      "targetHandle": "top",
+      "data": {
+        "texto": "sim"
+      },
+      "markerEnd": {
+        "type": "arrowclosed",
+        "width": 18,
+        "height": 18,
+        "color": "#8b95a7"
+      }
+    },
+    {
+      "id": "4",
+      "type": "seta",
+      "source": "c",
+      "sourceHandle": "right",
+      "target": "e",
+      "targetHandle": "left",
+      "data": {
+        "texto": "não",
+        "tracejada": true
+      },
+      "markerEnd": {
+        "type": "arrowclosed",
+        "width": 18,
+        "height": 18,
+        "color": "#8b95a7"
+      }
+    }
+  ],
+  "viewport": {
+    "x": 225.6321332793989,
+    "y": 264.9957293152397,
+    "zoom": 1.5967305287485851
+  }
+}

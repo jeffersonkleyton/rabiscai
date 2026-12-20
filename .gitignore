@@ -1,0 +1,19 @@
+node_modules
+dist
+quadros/*.tmp
+.env*
+!.env.example
+client_secret*.json
+google.json
+
+# Dados pessoais e operação interna
+quadros/*
+!quadros/exemplo-de-fluxo.json
+OPERACAO.md
+nuvem/OPERACAO.md
+nuvem/cloudflare.config.ts
+nuvem/.cloudflare
+nuvem/.wrangler
+nuvem/.dev.vars*
+*.bak*
+.DS_Store
