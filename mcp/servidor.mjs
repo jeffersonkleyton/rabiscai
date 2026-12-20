@@ -70,8 +70,27 @@ const naoEhDoc = (q) => Error(`"${q.nome}" é um documento. Use ler_documento pa
 const enviar = (id, operacoes) =>
   chamar(`/api/quadros/${quadroId.parse(id)}/operacoes`, { method: 'POST', body: JSON.stringify({ operacoes }) });
 
+// Traços à mão: o agente não desenha, mas precisa saber quantos são, onde estão e como apagar.
+const MAX_TRACOS = 40;
+function ondeEsta(t, formas) {
+  const cx = t.position.x + t.width / 2, cy = t.position.y + t.height / 2;
+  let perto, menor = Infinity;
+  for (const f of formas) {
+    const dx = Math.max(f.position.x - cx, 0, cx - f.position.x - f.width);
+    const dy = Math.max(f.position.y - cy, 0, cy - f.position.y - f.height);
+    if (Math.hypot(dx, dy) < menor) { menor = Math.hypot(dx, dy); perto = f; }
+  }
+  if (!perto || menor > 200) return '';
+  return (menor === 0 ? ' | sobre ' : ' | perto de ') + `${perto.id} "${(perto.data.texto || perto.data.icone || perto.data.forma).replace(/\n/g, ' / ').slice(0, 40)}"`;
+}
+
 function descrever(q) {
-  const formas = q.nodes.map((n) => {
+  const so = q.nodes.filter((n) => n.type === 'forma');
+  const riscos = q.nodes.filter((n) => n.type === 'traco');
+  const tracos = riscos.slice(0, MAX_TRACOS).map((n) =>
+    `- ${n.id} | ${n.data.marca ? 'marca-texto' : 'caneta'} ${n.data.cor} | x=${Math.round(n.position.x)} y=${Math.round(n.position.y)} ${Math.round(n.width)}x${Math.round(n.height)}${ondeEsta(n, so)}`);
+  if (riscos.length > MAX_TRACOS) tracos.push(`- … e mais ${riscos.length - MAX_TRACOS}`);
+  const formas = so.map((n) => {
     const { texto, forma, cor, icone } = n.data;
     return `- ${n.id} | ${forma} | ${cor} | ${icone ?? '–'} | "${texto.replace(/\n/g, ' / ')}" | x=${Math.round(n.position.x)} y=${Math.round(n.position.y)} ${n.width}x${n.height}`;
   });
@@ -85,6 +104,7 @@ function descrever(q) {
     ...(formas.length ? formas : ['(nenhuma)']),
     `Setas (${setas.length}):`,
     ...(setas.length ? setas : ['(nenhuma)']),
+    ...(riscos.length ? [`Traços à mão (${riscos.length}). Para tirar um, use apagar com o id dele:`, ...tracos] : []),
   ].join('\n');
 }
 
@@ -149,7 +169,7 @@ const operacao = z.discriminatedUnion('tipo', [
     tracejada: z.boolean().optional(),
   }),
   z.object({ tipo: z.literal('editar_seta'), id: z.string(), texto: z.string().optional(), tracejada: z.boolean().optional() }),
-  z.object({ tipo: z.literal('apagar'), ids: z.array(z.string()).describe('formas e/ou setas; apagar forma leva as setas dela') }),
+  z.object({ tipo: z.literal('apagar'), ids: z.array(z.string()).describe('formas, setas e/ou traços à mão; apagar forma leva as setas dela') }),
   z.object({ tipo: z.literal('renomear'), nome: z.string() }),
   z.object({ tipo: z.literal('organizar'), direcao: z.enum(['baixo', 'direita']).optional() }),
 ]);
@@ -165,7 +185,9 @@ const escolha = 'O Rabiscaí guarda três tipos de item. Fluxograma (montar_flux
   'Mapa mental (montar_mapa): um tema central que se abre em ideias e subtópicos, sem ordem nem condições, como brainstorm, resumo de um assunto, plano de estudo ou pauta. ' +
   'Documento (criar_documento): texto corrido para ler, como notas de reunião, ata, especificação, roteiro, checklist ou um resumo com tabelas. ' +
   'Se há sequência ou decisão, use fluxograma. Se a ideia é ver o assunto de relance, mapa mental. Se é para ler ou guardar texto, documento. ' +
-  'Para mexer num mapa existente use aplicar (criar_forma com ligar_de e depois organizar). Documentos se leem e se escrevem em Markdown com ler_documento e editar_documento.';
+  'Para mexer num mapa existente use aplicar (criar_forma com ligar_de e depois organizar). Documentos se leem e se escrevem em Markdown com ler_documento e editar_documento. ' +
+  'A pessoa também rabisca à mão. Nos quadros, ler_quadro lista os traços e apagar aceita o id deles. organizar e montar_mapa não movem traços. ' +
+  'Num documento, um desenho aparece como a linha <!-- rabisco:ID -->. Ao substituir o texto, mantenha a linha onde o desenho deve ficar; sem ela, o desenho sai do documento.';
 const servidor = new McpServer({ name: 'fluxos', version: '0.6.0' }, {
   instructions: escolha + (capivara ? ' Ao desenhar, use criar_quadro e montar_fluxo ou montar_mapa. Mostre o quadro com mostrar_quadro ao concluir, inclusive depois de uma aprovação. Os quadros ficam na pasta da equipe. A referência entre colchetes é do painel, não a copie para o chat. O painel não mostra documentos: resuma o documento no chat.' : ''),
 });
@@ -201,7 +223,7 @@ servidor.registerTool(
 servidor.registerTool(
   'ler_quadro',
   {
-    description: 'Lê um quadro: formas (id, forma, cor, ícone, texto, posição) e setas. Sem quadro_id, lê o que está aberto na tela.',
+    description: 'Lê um quadro: formas (id, forma, cor, ícone, texto, posição), setas e traços à mão. Sem quadro_id, lê o que está aberto na tela.',
     annotations: { readOnlyHint: true },
     inputSchema: { quadro_id: quadroId.optional() },
   },
@@ -284,7 +306,7 @@ servidor.registerTool(
   {
     description:
       `Monta um mapa mental inteiro: tema central no meio e ramos para os dois lados, com cores por ramo e layout automático. ` +
-      `Sem quadro_id cria um quadro novo e abre na tela. Num quadro de mapa que já tem conteúdo, substitui o mapa inteiro. ` +
+      `Sem quadro_id cria um quadro novo e abre na tela. Num quadro de mapa que já tem conteúdo, substitui o mapa inteiro e mantém os traços à mão. ` +
       `Recusa quadros de fluxograma com conteúdo. Até ${LIMITES_MAPA.niveis} níveis e ${LIMITES_MAPA.formas} formas. ` +
       `Os ids criados são centro, r1, r2, r1-1, r1-2 e assim por diante.` + concluir,
     inputSchema: {
@@ -296,7 +318,7 @@ servidor.registerTool(
   seguro(async ({ quadro_id, centro, ramos }) => {
     const atual = quadro_id && await chamar(`/api/quadros/${quadroId.parse(quadro_id)}`);
     if (atual && ehDoc(atual)) throw naoEhDoc(atual);
-    const atuais = atual ? atual.nodes.map((n) => n.id) : [];
+    const atuais = atual ? atual.nodes.filter((n) => n.type === 'forma').map((n) => n.id) : [];
     const operacoes = montarMapa(centro, ramos, atuais);
     const id = quadro_id ?? (await chamar('/api/quadros', { method: 'POST', body: JSON.stringify({ nome: centro, tipo: 'mapa', abrir: true }) })).id;
     const r = await enviar(id, operacoes);
@@ -346,7 +368,7 @@ servidor.registerTool('criar_documento', {
 }));
 
 servidor.registerTool('ler_documento', {
-  description: 'Lê um documento em Markdown, com a revisão atual. Sem quadro_id, lê o que está aberto na tela. Cores e alinhamento não aparecem no Markdown.',
+  description: 'Lê um documento em Markdown, com a revisão atual. Sem quadro_id, lê o que está aberto na tela. Cores e alinhamento não aparecem no Markdown. Cada desenho à mão aparece como <!-- rabisco:ID -->.',
   annotations: { readOnlyHint: true },
   inputSchema: { quadro_id: docId.optional() },
 }, seguro(async ({ quadro_id }) => {
@@ -360,6 +382,7 @@ servidor.registerTool('ler_documento', {
 servidor.registerTool('editar_documento', {
   description: 'Muda o texto de um documento. modo acrescentar põe o Markdown no fim e preserva o que já existe. ' +
     'modo substituir troca o documento inteiro e exige a revisão devolvida por ler_documento, para não apagar o que alguém escreveu depois da leitura. ' +
+    'Ao substituir, cada linha <!-- rabisco:ID --> mantida traz o desenho de volta naquele lugar; tirar a linha tira o desenho. No modo acrescentar, essas linhas são ignoradas. ' +
     markdownAceito,
   inputSchema: {
     quadro_id: docId,
@@ -371,7 +394,7 @@ servidor.registerTool('editar_documento', {
   if (modo === 'substituir' && !revisao) throw Error('Para substituir, leia com ler_documento e envie a revisão devolvida.');
   const q = await lerDocumento(quadro_id);
   if (revisao && revisao !== revisaoDe(q)) throw Error(mudouAntes);
-  const novos = markdownParaBlocos(markdown);
+  const novos = markdownParaBlocos(markdown, modo === 'substituir' ? q.blocos ?? [] : []);
   const blocos = modo === 'acrescentar' ? [...(q.blocos ?? []), ...novos] : novos;
   try {
     const r = await chamar(`/api/quadros/${q.id}/blocos`, { method: 'POST', body: JSON.stringify({ blocos, versao: revisaoDe(q) }) });
