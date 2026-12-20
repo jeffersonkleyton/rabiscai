@@ -11,6 +11,7 @@ import {
 } from '@xyflow/react';
 import { useEditor } from './contexto';
 import { Editavel } from './Editavel';
+import { corNaTela } from './paleta';
 import { ehForma, type FormaNode, type No, type SetaEdge } from './tipos';
 
 import type { Caixa } from './geometria';
@@ -54,6 +55,7 @@ export function SetaAresta({ id, source, target, data, selected }: EdgeProps<Set
             key={`l${i}`}
             d={t.d}
             stroke={t.stroke}
+            style={{ stroke: corNaTela(t.stroke) }}
             strokeWidth={t.strokeWidth}
             strokeDasharray={nova ? undefined : tracejado}
             pathLength={nova ? 1 : undefined}
@@ -62,7 +64,7 @@ export function SetaAresta({ id, source, target, data, selected }: EdgeProps<Set
           />
         ))}
         {geometria.ponta.map((t, i) => (
-          <path key={`p${i}`} className="ponta" d={t.d} stroke={t.stroke} strokeWidth={t.strokeWidth} fill="none" strokeLinecap="round" />
+          <path key={`p${i}`} className="ponta" d={t.d} stroke={t.stroke} style={{ stroke: corNaTela(t.stroke) }} strokeWidth={t.strokeWidth} fill="none" strokeLinecap="round" />
         ))}
       </g>
       {(data?.texto || editando) && (

@@ -1,5 +1,6 @@
 import { useMemo } from 'react';
 import { NodeResizer, type NodeProps } from '@xyflow/react';
+import { corNaTela } from '../paleta';
 import type { Pincel, TracoNode } from '../tipos';
 import { OPACIDADE_MARCA, contorno, corDe, desnormalizarPontos } from './traco';
 import { useTracoVivo, type Vivo } from './useCaneta';
@@ -8,7 +9,7 @@ import { useTracoVivo, type Vivo } from './useCaneta';
 export function CaminhoTraco({ d, pincel, alvo }: { d: string; pincel: Pincel; alvo?: boolean }) {
   return <>
     {alvo && <path className="alvo-traco" d={d} fill="none" stroke="transparent" strokeWidth={12} strokeLinejoin="round"/>}
-    <path d={d} fill={corDe(pincel)} fillOpacity={pincel.marca ? OPACIDADE_MARCA : undefined}/>
+    <path d={d} fill={corDe(pincel)} style={{ fill: corNaTela(corDe(pincel)) }} fillOpacity={pincel.marca ? OPACIDADE_MARCA : undefined}/>
   </>;
 }
 

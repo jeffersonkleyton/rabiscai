@@ -3,6 +3,7 @@ import { Handle, NodeResizer, Position, type NodeProps } from '@xyflow/react';
 import { useEditor } from './contexto';
 import { Editavel } from './Editavel';
 import { Simbolo } from './simbolos/Simbolo';
+import { corNaTela } from './paleta';
 import { desenharForma } from './rabisco';
 import { CORES, LADOS, type FormaNode, type Lado } from './tipos';
 
@@ -31,7 +32,7 @@ export function FormaNo({ id, data, selected, width = 0, height = 0 }: NodeProps
     .join(' ');
 
   return (
-    <div className={classes} style={{ color: CORES[data.cor].texto }} onDoubleClick={() => setEditandoId(id)}>
+    <div className={classes} style={{ color: corNaTela(CORES[data.cor].texto) }} onDoubleClick={() => setEditandoId(id)}>
       <NodeResizer
         isVisible={selected && !editando}
         minWidth={data.icone && !soIcone ? 76 : 40}
@@ -42,7 +43,8 @@ export function FormaNo({ id, data, selected, width = 0, height = 0 }: NodeProps
       />
       <svg className="rabisco" width={width} height={height}>
         {tracos.map((t, i) => (
-          <path key={i} d={t.d} stroke={t.stroke} strokeWidth={t.strokeWidth} fill={t.fill ?? 'none'} pathLength={1} />
+          <path key={i} d={t.d} stroke={t.stroke} strokeWidth={t.strokeWidth} fill={t.fill ?? 'none'} pathLength={1}
+            style={{ stroke: corNaTela(t.stroke), fill: t.fill && corNaTela(t.fill) }} />
         ))}
       </svg>
       {data.icone && <Simbolo id={data.icone} tamanho={tamanho}/>}

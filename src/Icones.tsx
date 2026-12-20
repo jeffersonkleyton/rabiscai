@@ -33,7 +33,7 @@ const icone = (desenho: ReactNode) => () => (
 
 export const Simbolo = ({ className = 'simbolo' }: { className?: string }) => (
   <svg className={className} viewBox="0 0 34 34" fill="none" aria-hidden="true">
-    <path d="M10 13v9q0 4 4 4h6m-4-4 4 4-4 4" stroke="#39364c" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round"/>
+    <path d="M10 13v9q0 4 4 4h6m-4-4 4 4-4 4" style={{ stroke: 'var(--traco-desenho, #39364c)' }} strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round"/>
     <rect x="2.8" y="3.5" width="15" height="10.5" rx="3" fill="#c4afff" stroke="#4a3881" strokeWidth="1.7" transform="rotate(-5 10 9)"/>
     <path d="M25 16 33 24 25 32 17 24Z" fill="#a5e7c9" stroke="#24644b" strokeWidth="1.7" transform="rotate(5 25 24)"/>
   </svg>

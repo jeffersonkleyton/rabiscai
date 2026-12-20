@@ -12,7 +12,7 @@ export function semente(id: string) {
   return (h >>> 0) % 2147483646 || 1;
 }
 
-const TINTA_PADRAO = '#3b4150';
+export const TINTA_PADRAO = '#3b4150';
 
 function retanguloArredondado(x: number, y: number, w: number, h: number, r: number) {
   const k = Math.min(r, w / 2, h / 2);

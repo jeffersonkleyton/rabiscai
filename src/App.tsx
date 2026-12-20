@@ -436,7 +436,7 @@ export function App() {
 
 function InicioWeb() {
   return <svg className="inicio-web" viewBox="0 0 254 94" aria-hidden="true" fill="none" strokeLinecap="round" strokeLinejoin="round" strokeWidth="2">
-    <g stroke="#514569">
+    <g style={{ stroke: 'var(--traco-desenho, #514569)' }}>
       <path fill="#dcd1ff" d="M20 28Q37 27 60 25C81 24 86 57 63 59L21 61C-1 61 0 31 20 28Z"/>
       <path d="M20 26 59 25M11 54Q17 62 41 59" opacity=".38"/>
       <path d="M80 42Q94 41 101 44l-6-6m6 6-8 4"/>

@@ -23,14 +23,15 @@ export type Modo = {
   vazio: { titulo: string; comIa: string; semIa: string; botao: string; botaoComIa: boolean };
 };
 
-const SELECIONADA = '#5b7fd6';
+export const SELECIONADA = '#5b7fd6';
+export const SETA = '#4b5262';
 
 /** Comportamento de cada tipo de quadro de desenho. Documentos têm editor próprio. */
 export const MODOS: Record<TipoDesenho, Modo> = {
   fluxo: {
     ligacao: ({ a, b, outras, temIda, id, selecionada, tracejada }) => {
       const g = geometriaSeta(a, b, outras, temIda);
-      return { ...g, ...desenharSeta(g.caminho, g.ponta, id, selecionada ? SELECIONADA : '#4b5262', tracejada) };
+      return { ...g, ...desenharSeta(g.caminho, g.ponta, id, selecionada ? SELECIONADA : SETA, tracejada) };
     },
     direcoes: true,
     teclas: {},

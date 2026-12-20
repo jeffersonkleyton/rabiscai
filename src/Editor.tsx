@@ -41,6 +41,7 @@ import { desenho } from './revisao';
 import { Situacao } from './Situacao';
 import { REGRAS, aplicar, arvoreMapa, corDoFilho, crescerParaTexto, editarNo, encenar, ramoCompleto, tamanhoPara, idsTocados, type Direcao, type Op, type Passo } from './operacoes';
 import { modoDe, type AcaoTecla } from './modos';
+import { corNaTela } from './paleta';
 import { SetaAresta } from './SetaAresta';
 import {
   IconeDesfazer,
@@ -139,24 +140,26 @@ function SelecaoDesktop({ nos, children }: { nos: No[]; children: ReactNode }) {
   }}>{children}</Panel>;
 }
 
+const pintar = (fundo: string, borda: string) => ({ fill: corNaTela(fundo), stroke: corNaTela(borda) });
+
 const DESENHO_VAZIO: Record<TipoDesenho, ReactNode> = {
   fluxo: (
     <svg viewBox="0 0 188 78" width="188" height="78" fill="none" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-      <path d="M43 37q11 1 26-1m-7-5 7 5-6 5m55-4q12 1 25-1m-6-5 7 5-7 5" stroke="#595565" strokeWidth="1.8"/>
+      <path d="M43 37q11 1 26-1m-7-5 7 5-6 5m55-4q12 1 25-1m-6-5 7 5-7 5" style={{ stroke: 'var(--traco-desenho, #595565)' }} strokeWidth="1.8"/>
       <rect x="3" y="24" width="40" height="25" rx="13" stroke="#347252" strokeWidth="1.8" fill="#d7f4df" transform="rotate(-5 24 36)"/>
       <path d="M93 12 118 36 95 62 69 36Z" fill="#fff0bb" stroke="#876a28" strokeWidth="1.7"/>
       <path d="M149 22q14-1 30 1 6 0 5 6l-1 19q0 5-5 5l-29-2q-6 0-5-7l1-16q0-6 4-6Z" stroke="#57428e" fill="#e6ddff" strokeWidth="1.8"/>
-      <path d="M95 62v7q0 5 5 5h44m-5-5 6 5-6 4" stroke="#767185" strokeWidth="1.45" strokeDasharray="4 4"/>
+      <path d="M95 62v7q0 5 5 5h44m-5-5 6 5-6 4" style={{ stroke: 'var(--traco-desenho, #767185)' }} strokeWidth="1.45" strokeDasharray="4 4"/>
     </svg>
   ),
   mapa: (
     <svg viewBox="0 0 188 78" width="188" height="78" fill="none" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-      <path d="M118 39q14 0 22-14M118 39q14 0 22 16M70 39q-14 0-22-14M70 39q-14 0-22 16" stroke="#8a87a0" strokeWidth="1.7"/>
-      <rect x="68" y="27" width="52" height="24" rx="12" fill="#fff" stroke="#3b4150" strokeWidth="1.8" transform="rotate(-2 94 39)"/>
-      <rect x="140" y="13" width="40" height="20" rx="7" fill="#e7f0ff" stroke="#1f3a6b" strokeWidth="1.6"/>
-      <rect x="140" y="46" width="40" height="20" rx="7" fill="#e4f6eb" stroke="#1d4d33" strokeWidth="1.6" transform="rotate(3 160 56)"/>
-      <rect x="8" y="13" width="40" height="20" rx="7" fill="#fde7ee" stroke="#6b2238" strokeWidth="1.6" transform="rotate(-3 28 23)"/>
-      <rect x="8" y="46" width="40" height="20" rx="7" fill="#fff5d4" stroke="#5c4710" strokeWidth="1.6"/>
+      <path d="M118 39q14 0 22-14M118 39q14 0 22 16M70 39q-14 0-22-14M70 39q-14 0-22 16" style={{ stroke: 'var(--traco-desenho, #8a87a0)' }} strokeWidth="1.7"/>
+      <rect x="68" y="27" width="52" height="24" rx="12" style={pintar('#ffffff', '#3b4150')} strokeWidth="1.8" transform="rotate(-2 94 39)"/>
+      <rect x="140" y="13" width="40" height="20" rx="7" style={pintar('#e7f0ff', '#1f3a6b')} strokeWidth="1.6"/>
+      <rect x="140" y="46" width="40" height="20" rx="7" style={pintar('#e4f6eb', '#1d4d33')} strokeWidth="1.6" transform="rotate(3 160 56)"/>
+      <rect x="8" y="13" width="40" height="20" rx="7" style={pintar('#fde7ee', '#6b2238')} strokeWidth="1.6" transform="rotate(-3 28 23)"/>
+      <rect x="8" y="46" width="40" height="20" rx="7" style={pintar('#fff5d4', '#5c4710')} strokeWidth="1.6"/>
     </svg>
   ),
 };
@@ -876,7 +879,17 @@ export function Editor({ quadro, ref, arquivos, iaLocal, guardar, resumo, onSalv
     if (alvo.querySelectorAll('.forma .simbolo-fluxo[data-icone]').length !== todos.filter(n => ehForma(n) && n.data.icone).length) {
       throw Error('Ainda há ícones pendentes.');
     }
-    const url = await toPng(alvo, {
+    // A imagem sai sempre no tema claro, mesmo com a tela no escuro: uma cópia do desenho é fotografada
+    // num trecho claro fora da tela, sem a página piscar.
+    const claro = document.createElement('div');
+    claro.dataset.theme = 'light';
+    claro.style.cssText = `position:fixed;top:0;left:${-largura - 100}px;width:${largura}px;height:${altura}px;color:var(--tinta);pointer-events:none`;
+    const fluxo = Object.assign(document.createElement('div'), { className: 'react-flow' });
+    const copia = alvo.cloneNode(true) as HTMLElement;
+    fluxo.append(copia);
+    claro.append(fluxo);
+    document.body.append(claro);
+    const url = await toPng(copia, {
       backgroundColor: '#ffffff',
       width: largura,
       height: altura,
@@ -887,7 +900,7 @@ export function Editor({ quadro, ref, arquivos, iaLocal, guardar, resumo, onSalv
         const c = (el as HTMLElement).classList;
         return !['react-flow__handle','mais','react-flow__resize-control','cursor-ia','react-flow__nodesselection'].some(classe => c?.contains(classe));
       },
-    });
+    }).finally(() => claro.remove());
     baixar(url, nome, '.png');
   };
 
@@ -924,7 +937,7 @@ export function Editor({ quadro, ref, arquivos, iaLocal, guardar, resumo, onSalv
         <button
           key={cor}
           className={`amostra${formasSelecionadas.every((n) => n.data.cor === cor) ? ' ativa' : ''}`}
-          style={{ background: CORES[cor].fundo, borderColor: CORES[cor].borda }}
+          style={{ background: corNaTela(CORES[cor].fundo), borderColor: corNaTela(CORES[cor].borda) }}
           title={CORES[cor].nome}
           aria-label={CORES[cor].nome}
           aria-pressed={formasSelecionadas.every(n => n.data.cor === cor)}
@@ -986,17 +999,16 @@ export function Editor({ quadro, ref, arquivos, iaLocal, guardar, resumo, onSalv
           panOnDrag={compacto && !desenhando ? true : [1, 2]}
           selectionMode={SelectionMode.Partial}
           deleteKeyCode={construindo || seletor || modo.teclas.Delete ? null : ['Backspace', 'Delete']}
-          forceColorMode="light"
         >
-          <Background variant={BackgroundVariant.Dots} gap={20} size={1.2} color="#d6d5cf" />
+          <Background variant={BackgroundVariant.Dots} gap={20} size={1.2} color="var(--quadro-pontos, #d6d5cf)" />
           <Panel position="bottom-left" className="zoom-area"><Zoom/></Panel>
           {!compacto && nodes.length > 4 && <MiniMap
             position="bottom-right"
             style={{ width: 142, height: 92 }}
             pannable
             zoomable
-            nodeColor={(n) => (n.type === 'traco' ? corDe(n.data as TracoData) : CORES[(n.data as FormaData).cor].borda)}
-            maskColor="rgba(246, 244, 238, 0.7)"
+            nodeColor={(n) => corNaTela(n.type === 'traco' ? corDe(n.data as TracoData) : CORES[(n.data as FormaData).cor].borda)}
+            maskColor="var(--quadro-mascara, rgba(246, 244, 238, 0.7))"
           />}
 
           <Panel position="top-left" className="cabecalho">

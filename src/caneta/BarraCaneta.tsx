@@ -1,5 +1,6 @@
 import { useCallback, useState } from 'react';
 import { Highlighter } from 'lucide-react';
+import { corNaTela } from '../paleta';
 import { ESPESSURAS, ESPESSURA_IDS, TINTAS, TINTA_IDS, type Pincel } from '../tipos';
 
 const CHAVE = 'rabiscai:pincel';
@@ -29,7 +30,7 @@ export function BarraCaneta({ pincel, mudar }: { pincel: Pincel; mudar: (p: Pinc
   return <div className="barra-caneta">
     {TINTA_IDS.map((cor) => (
       <button key={cor} className={'amostra' + (pincel.cor === cor ? ' ativa' : '')} title={TINTAS[cor].nome} aria-label={TINTAS[cor].nome}
-        aria-pressed={pincel.cor === cor} style={{ background: TINTAS[cor].cor, borderColor: TINTAS[cor].cor }}
+        aria-pressed={pincel.cor === cor} style={{ background: corNaTela(TINTAS[cor].cor), borderColor: corNaTela(TINTAS[cor].cor) }}
         onClick={() => mudar({ ...pincel, cor })}/>
     ))}
     <span className="divisor"/>
