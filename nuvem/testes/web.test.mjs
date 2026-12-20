@@ -1,65 +1,13 @@
 import test, { after } from 'node:test'
 import assert from 'node:assert/strict'
 import { simular, site } from './ambiente.mjs'
-import { provedor, escopo } from './google-simulado.mjs'
+import { cliente } from './cliente.mjs'
+import { provedor } from './google-simulado.mjs'
 
 const google = provedor()
 const { mf, db } = await simular(google.handler)
 after(() => mf.dispose())
-
-async function chamar(path, cookie, dados, extras = {}, method = dados ? 'POST' : 'GET') {
-  const mcp = !!extras.authorization
-  const r = await mf.dispatchFetch(site + '/api/' + path, {
-    method, redirect: 'manual', headers: {
-      'x-origem': mcp ? 'mcp' : 'tela-teste', ...(cookie && { cookie }),
-      ...(method !== 'GET' && { 'content-type': 'application/json', ...(!mcp && { origin: site }) }), ...extras,
-    },
-    body: dados ? JSON.stringify(dados) : undefined,
-  })
-  const texto = await r.text()
-  return { status: r.status, headers: r.headers, cookie: r.headers.get('set-cookie')?.split(';')[0],
-    corpo: texto && JSON.parse(texto), destino: r.headers.get('location') }
-}
-
-async function iniciar() {
-  const s = await chamar('sessao')
-  assert.equal(s.status, 200)
-  assert.deepEqual(s.corpo, { web: true, configurado: true, conta: null })
-  assert.match(s.headers.get('set-cookie'), /^__Host-fluxos=[\w-]{43}\.[\w-]{43}; Path=\/; Secure; HttpOnly; SameSite=Lax$/)
-  assert.match(s.headers.get('cache-control'), /no-store/)
-  return s.cookie
-}
-
-async function autorizar(cookie, retorno = '#/um') {
-  const r = await chamar('google/entrar', cookie, { retorno }, { 'x-forwarded-host': 'outra.example.test' })
-  assert.equal(r.status, 200)
-  const url = new URL(r.corpo.url)
-  const p = url.searchParams
-  assert.equal(url.origin, 'https://accounts.google.com')
-  assert.equal(p.get('redirect_uri'), site + '/api/google/retorno')
-  assert.equal(p.get('scope'), 'openid email profile ' + escopo)
-  assert.equal(p.get('code_challenge_method'), 'S256')
-  assert.ok(!p.has('client_secret'))
-  return { state: p.get('state'), desafio: p.get('code_challenge') }
-}
-
-const voltar = (cookie, state, code) => chamar('google/retorno?' + new URLSearchParams({ state, code }), cookie, null, { 'sec-fetch-site': 'cross-site' })
-const perfil = nome => ({ sub: 'id-' + nome, name: nome, email: nome + '@example.test', email_verified: true })
-async function entrar(cookie, pessoa) {
-  const code = crypto.randomUUID()
-  google.perfis.set(code, pessoa)
-  const { state, desafio } = await autorizar(cookie)
-  const r = await voltar(cookie, state, code)
-  assert.equal(r.status, 303)
-  assert.equal(r.destino, '/?google=ok#/um')
-  assert.equal(google.verificadores.get(code), desafio)
-  assert.ok(r.cookie && r.cookie !== cookie)
-  assert.equal((await chamar('biblioteca', cookie)).status, 401)
-  const s = (await chamar('sessao', r.cookie)).corpo
-  assert.deepEqual(s.conta, { nome: pessoa.name, email: pessoa.email })
-  assert.equal(s.pastaDrive, 'https://drive.google.com/drive/folders/' + pessoa.sub)
-  return r.cookie
-}
+const { chamar, iniciar, autorizar, voltar, perfil, entrar } = cliente(mf, google)
 
 test('Restringe origem, métodos e acesso aos recursos exclusivos do Mac', async () => {
   const cookie = await iniciar()
@@ -110,34 +58,37 @@ test('OAuth de uso único exige a mesma sessão, e-mail verificado e acesso driv
   const incompleto = await autorizar(a, 'https://example.test')
   assert.equal((await voltar(a, incompleto.state, 'parcial')).destino, '/?google=permissao')
   assert.equal((await chamar('sessao', a)).corpo.conta, null)
-  assert.equal(await db.prepare('SELECT count(*) FROM usuarios').first('count(*)'), 0)
+  assert.equal(await db.prepare('SELECT count(*) FROM contas').first('count(*)'), 0)
 })
 
-test('D1 mantém um cadastro por sub, preserva a primeira data e atualiza o perfil no novo login', async () => {
+test('Google cria uma conta por sub, preserva a primeira data e mantém nome e e-mail da conta', async () => {
   const ana = perfil('ana')
   const a = await iniciar()
   const q = (await chamar('quadros', a, { nome: 'Antes do login' })).corpo
   const c = await entrar(a, ana)
   assert.equal((await voltar(a, 'antigo', 'expirado')).destino, '/?google=expirou')
-  const ler = () => db.prepare('SELECT * FROM usuarios WHERE google_sub = ?').bind(ana.sub).first()
+  const ler = () => db.prepare('SELECT * FROM contas WHERE google_sub = ?').bind(ana.sub).first()
   const primeiro = await ler()
-  assert.equal(primeiro.email_verificado, ana.email)
+  assert.equal(primeiro.email, ana.email)
   assert.equal(primeiro.nome, ana.name)
+  assert.equal(primeiro.email_confirmado, 1)
+  assert.equal(primeiro.senha, null)
   assert.equal(primeiro.primeiro_acesso_em, primeiro.ultimo_acesso_em)
   assert.ok(Number.isFinite(Date.parse(primeiro.primeiro_acesso_em)))
-  const sair = await chamar('google/sair', c, {})
+  assert.equal((await chamar('google/sair', c, {})).status, 404)
+  const sair = await chamar('conta/sair', c, {})
   assert.equal(sair.status, 204)
   assert.equal((await chamar('biblioteca', c)).status, 401)
   assert.equal((await chamar('sessao', sair.cookie)).corpo.conta, null)
   assert.equal((await chamar('quadros/' + q.id, sair.cookie)).status, 200)
   assert.deepEqual(await ler(), primeiro)
-  await entrar(sair.cookie, { ...ana, name: 'Ana Almeida', email: 'novo@example.test' })
+  await entrar(sair.cookie, { ...ana, name: 'Ana Almeida', email: 'novo@example.test' }, { nome: ana.name, email: ana.email })
   const segundo = await ler()
-  assert.equal(segundo.nome, 'Ana Almeida')
-  assert.equal(segundo.email_verificado, 'novo@example.test')
+  assert.equal(segundo.nome, ana.name)
+  assert.equal(segundo.email, ana.email)
   assert.equal(segundo.primeiro_acesso_em, primeiro.primeiro_acesso_em)
   assert.ok(segundo.ultimo_acesso_em > primeiro.ultimo_acesso_em)
-  assert.equal(await db.prepare('SELECT count(*) FROM usuarios').first('count(*)'), 1)
+  assert.equal(await db.prepare('SELECT count(*) FROM contas').first('count(*)'), 1)
 })
 
 test('Converte rascunho para o Drive autorizado e separa arquivos de contas distintas', async () => {
@@ -225,7 +176,7 @@ test('MCP publica pelo WebSocket após salvar, permite rotação e bloqueia revo
     assert.equal((await chamar('mcp', c, null, {}, 'DELETE')).status, 204)
     assert.equal((await chamar('quadros', '', null, nova)).status, 401)
     const final = await chave()
-    await chamar('google/sair', c, {})
+    await chamar('conta/sair', c, {})
     assert.equal((await chamar('quadros', '', null, final)).status, 401)
   } finally { ws.close() }
 })

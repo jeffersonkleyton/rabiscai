@@ -4,7 +4,14 @@ import { resolve } from 'node:path'
 
 export const site = 'https://fluxos.prismapps.com.br'
 
-export async function simular(handler) {
+async function migrar(db, nome) {
+  const sql = await readFile(new URL('../migrations/' + nome, import.meta.url), 'utf8')
+  const comandos = sql.replace(/^--.*$/gm, '').split(/;\s*$/m).map(c => c.trim()).filter(Boolean)
+  await db.batch(comandos.map(c => db.prepare(c)))
+}
+
+/** `antes` recebe o banco com o esquema antigo, para conferir a migração de cadastros existentes. */
+export async function simular(handler, antes) {
   const raiz = resolve('.cloudflare/output/v1/workers/default')
   const { name, compatibilityDate, compatibilityFlags, exports } = JSON.parse(await readFile(raiz + '/worker.config.json'))
   const contents = await readFile(raiz + '/bundle/index.js', 'utf8')
@@ -25,8 +32,9 @@ export async function simular(handler) {
   })
   try {
     const db = await mf.getD1Database('USUARIOS')
-    const sql = await readFile(new URL('../migrations/0001_usuarios.sql', import.meta.url), 'utf8')
-    await db.prepare(sql).run()
+    await migrar(db, '0001_usuarios.sql')
+    await antes?.(db)
+    await migrar(db, '0002_contas.sql')
     return { mf, db }
   } catch (erro) {
     await mf.dispose()

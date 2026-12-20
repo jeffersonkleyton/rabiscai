@@ -52,21 +52,6 @@ export async function identificar(env, login, codigo) {
   return { tokens, sub: p.sub, conta: { nome: String(p.name || p.email).trim().slice(0, 512) || p.email, email: p.email } }
 }
 
-export async function registrar(db, identidade) {
-  const agora = new Date().toISOString()
-  const { sub, conta } = identidade
-  const resultado = await db.prepare(`
-    INSERT INTO usuarios (google_sub, nome, email_verificado, primeiro_acesso_em, ultimo_acesso_em)
-    VALUES (?, ?, ?, ?, ?)
-    ON CONFLICT(google_sub) DO UPDATE SET
-      nome = excluded.nome,
-      email_verificado = excluded.email_verificado,
-      ultimo_acesso_em = MAX(usuarios.ultimo_acesso_em, excluded.ultimo_acesso_em)
-    WHERE usuarios.ultimo_acesso_em <= excluded.ultimo_acesso_em
-  `).bind(sub, conta.nome, conta.email, agora, agora).run()
-  if (!resultado.success) throw new Falha(503, 'Não foi possível concluir o cadastro.')
-}
-
 // Adaptador da mesma API usada pelo editor local. Não recebe IDs de arquivos do navegador.
 export function clienteDrive(env, identidade, guardarTokens) {
   let tokens = identidade.tokens

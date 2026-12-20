@@ -4,7 +4,7 @@
   "type": "module",
   "scripts": {
     "build": "cf build",
-    "check": "oxlint src && node --test testes/*.test.mjs",
+    "check": "oxlint src && node --test --test-concurrency=1 testes/*.test.mjs",
     "deploy": "cf deploy --prebuilt --no-provision"
   },
   "devDependencies": {

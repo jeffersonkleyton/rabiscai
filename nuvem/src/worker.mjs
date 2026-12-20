@@ -3,8 +3,9 @@ import { Falha, ID } from '../../servidor/dados.ts'
 import { Drive } from '../../servidor/drive.ts'
 import { ErroOperacao } from '../../src/operacoes.ts'
 import { Biblioteca } from './biblioteca.mjs'
-import { Gaveta, TEMPORARIO } from './gaveta.mjs'
-import { autorizar, clienteDrive, configurado, identificar, registrar } from './google.mjs'
+import { cadastrar, entrarComGoogle, entrarComSenha, geracaoAtual, resumoConta } from './contas.mjs'
+import { atenderGaveta, CONTA, Gaveta, gavetaRemota, TEMPORARIO } from './gaveta.mjs'
+import { autorizar, clienteDrive, configurado, identificar } from './google.mjs'
 import { acesso, aleatorio, cookie, digest, DURACAO, iguais, lerCorpo, NOVO_ACESSO, ORIGEM,
   proteger, recuperar, resposta } from './seguranca.mjs'
 
@@ -12,6 +13,7 @@ const INICIAR = '/api/sessao'
 const VOLTAR = '/api/google/retorno'
 const EVENTOS = '/api/eventos'
 const INVALIDA = 'A conexão MCP expirou. Gere outra chave no Rabiscaí.'
+const CONFERIR_CONTA = 60_000
 const vazio = () => resposta(undefined, 204)
 
 function falhar(erro) {
@@ -29,7 +31,7 @@ async function rotear(req, env, ctx) {
   if (pathname === '/healthz' && ['GET', 'HEAD'].includes(metodo)) {
     return resposta({ ok: true, google: configurado(env) })
   }
-  if (!/^\/api\/(sessao|biblioteca|aberto|eventos|mcp|google\/(?:entrar|retorno|sair)|(?:quadros|pastas)(?:\/[a-z0-9-]{1,64}(?:\/(?:mover|operacoes|mostrar|blocos))?)?)$/.test(pathname)) {
+  if (!/^\/api\/(sessao|biblioteca|aberto|eventos|mcp|google\/(?:entrar|retorno)|conta\/(?:cadastrar|entrar|sair)|(?:quadros|pastas)(?:\/[a-z0-9-]{1,64}(?:\/(?:mover|operacoes|mostrar|blocos))?)?)$/.test(pathname)) {
     return resposta(undefined, 404)
   }
   if (!['GET', 'PUT', 'POST', 'DELETE'].includes(metodo)) return resposta(undefined, 405)
@@ -82,6 +84,7 @@ export default {
 export class SessaoFluxos extends DurableObject {
   #fila = Promise.resolve()
   #drive
+  #conferida = 0
 
   get kv() { return this.ctx.storage.kv }
 
@@ -122,12 +125,35 @@ export class SessaoFluxos extends DurableObject {
     if (!cred || (this.kv.get('expira') ?? 0) <= Date.now()) throw new Falha(401, NOVO_ACESSO)
     if (cred.mcp) {
       const salvo = this.kv.get('mcp')
-      if (!salvo || salvo.expira <= Date.now() || !this.kv.get('google')) throw new Falha(401, INVALIDA)
+      if (!salvo || salvo.expira <= Date.now()) throw new Falha(401, INVALIDA)
       cred.chave = await recuperar(cred.chave, salvo.envelope, 'mcp')
     }
     if (!iguais(this.kv.get('prova'), await digest(cred.chave))) throw new Falha(401, NOVO_ACESSO)
     await this.#renovar()
+    await this.#conferirConta()
+    if (cred.mcp && !this.kv.get('conta')) throw new Falha(401, INVALIDA)
     return cred
+  }
+
+  // Trocar ou redefinir a senha muda a geração da conta e encerra as outras sessões no próximo minuto.
+  async #conferirConta() {
+    const conta = this.kv.get('conta')
+    if (!conta) {
+      if (this.kv.get('google')) this.#encerrarConta()
+      return
+    }
+    if (Date.now() - this.#conferida < CONFERIR_CONTA) return
+    const geracao = await geracaoAtual(this.env.USUARIOS, conta.id)
+    this.#conferida = Date.now()
+    if (geracao !== conta.geracao) this.#encerrarConta()
+  }
+
+  #encerrarConta() {
+    this.ctx.storage.transactionSync(() => {
+      for (const chave of ['conta', 'google', 'mcp', 'login', 'aberto']) this.kv.delete(chave)
+    })
+    this.#drive = undefined
+    this.#fecharTelas()
   }
 
   // WebSocket de saída com hibernação. Toda edição é validada pela API HTTP.
@@ -163,26 +189,50 @@ export class SessaoFluxos extends DurableObject {
     return Drive.conectar(google)
   }
 
-  async #trocarConta(id, identidade) {
+  // Todo login e saída troca a chave do cookie. Os rascunhos da sessão continuam.
+  async #trocarConta(conta = null, identidade = null) {
     const chave = aleatorio()
     const prova = await digest(chave)
     const drive = identidade && await this.#conectar(chave, identidade)
-    if (identidade) {
-      identidade.link = drive.link
-      await registrar(this.env.USUARIOS, identidade)
-    }
+    if (identidade) identidade.link = drive.link
     const dados = identidade && await proteger(chave, identidade, 'google')
     this.ctx.storage.transactionSync(() => {
       this.kv.delete('mcp')
       this.kv.delete('aberto')
       this.kv.delete('login')
       this.kv.put('prova', prova)
+      if (conta) this.kv.put('conta', conta)
+      else this.kv.delete('conta')
       if (dados) this.kv.put('google', dados)
       else this.kv.delete('google')
     })
-    this.#drive = drive
+    this.#drive = drive || undefined
+    this.#conferida = Date.now()
     this.#fecharTelas()
-    return cookie(id, chave)
+    return chave
+  }
+
+  async #publica(chave) {
+    const conta = this.kv.get('conta')
+    const salvo = this.kv.get('google')
+    const usuario = salvo && await recuperar(chave, salvo, 'google')
+    const expira = this.kv.get('mcp')?.expira
+    return { web: true, configurado: configurado(this.env), conta: conta ? { nome: conta.nome, email: conta.email } : null,
+      acesso: conta?.metodo, googleNaConta: conta?.google || undefined, pastaDrive: usuario?.link,
+      mcpExpira: expira > Date.now() ? expira : undefined }
+  }
+
+  async #entrar(cred, conta) {
+    const chave = await this.#trocarConta(conta)
+    return resposta(await this.#publica(chave), 200, { 'Set-Cookie': cookie(cred.id, chave) })
+  }
+
+  async #conta(cred, acao, dados) {
+    const db = this.env.USUARIOS
+    if (acao === 'sair') return resposta(undefined, 204, { 'Set-Cookie': cookie(cred.id, await this.#trocarConta()) })
+    if (this.kv.get('conta')) throw new Falha(409, 'Saia da conta atual antes de entrar em outra.')
+    const linha = acao === 'cadastrar' ? await cadastrar(db, dados) : await entrarComSenha(db, dados)
+    return this.#entrar(cred, resumoConta(linha, 'senha'))
   }
 
   async #retorno(cred, params) {
@@ -195,11 +245,13 @@ export class SessaoFluxos extends DurableObject {
     if (params.has('error') || !params.get('code')) return voltar('cancelado')
     try {
       const identidade = await identificar(this.env, login, params.get('code'))
-      const novo = await this.#trocarConta(cred.id, identidade)
-      return voltar('ok', { 'Set-Cookie': novo })
+      const { linha, senhaRemovida } = await entrarComGoogle(this.env.USUARIOS, identidade)
+      const chave = await this.#trocarConta(resumoConta(linha, 'google'), identidade)
+      return voltar(senhaRemovida ? 'senha' : 'ok', { 'Set-Cookie': cookie(cred.id, chave) })
     } catch (erro) {
-      console.warn(JSON.stringify({ evento: 'login_recusado', status: erro instanceof Falha ? erro.status : 502 }))
-      return voltar(erro instanceof Falha && erro.status === 403 ? 'permissao' : 'falhou')
+      const status = erro instanceof Falha ? erro.status : 502
+      console.warn(JSON.stringify({ evento: 'login_recusado', status }))
+      return voltar(status === 403 ? 'permissao' : status === 409 ? 'outra' : 'falhou')
     }
   }
 
@@ -208,24 +260,18 @@ export class SessaoFluxos extends DurableObject {
     const cred = await this.#validar(req)
     const metodo = req.method
     if (pathname === VOLTAR && metodo === 'GET') return this.#retorno(cred, searchParams)
-    if (pathname === '/api/google/sair' && metodo === 'POST') {
-      return resposta(undefined, 204, { 'Set-Cookie': await this.#trocarConta(cred.id) })
-    }
     const dados = metodo === 'GET' ? {} : await lerCorpo(req, pathname.startsWith('/api/quadros') ? undefined : 4096)
+    if (pathname.startsWith('/api/conta/') && metodo === 'POST' && !cred.mcp) return this.#conta(cred, pathname.slice(11), dados)
     const salvo = this.kv.get('google')
+    const conta = this.kv.get('conta')
     if (pathname === '/api/google/entrar' && metodo === 'POST') {
       if (salvo) throw new Falha(409, 'Saia da conta atual antes de conectar outra.')
       const { login, url } = await autorizar(this.env, dados.retorno)
       this.kv.put('login', login)
       return resposta({ url })
     }
-    if (pathname === INICIAR && metodo === 'GET') {
-      const usuario = salvo && await recuperar(cred.chave, salvo, 'google')
-      const expira = this.kv.get('mcp')?.expira
-      return resposta({ web: true, configurado: configurado(this.env), conta: usuario?.conta ?? null,
-        pastaDrive: usuario?.link, mcpExpira: expira > Date.now() ? expira : undefined })
-    }
-    if (pathname === '/api/mcp' && salvo) {
+    if (pathname === INICIAR && metodo === 'GET') return resposta(await this.#publica(cred.chave))
+    if (pathname === '/api/mcp' && conta) {
       if (metodo === 'DELETE') {
         this.kv.delete('mcp')
         return vazio()
@@ -247,8 +293,16 @@ export class SessaoFluxos extends DurableObject {
     }
     if (!/^\/api\/(biblioteca|quadros|pastas)(\/|$)/.test(pathname)) return resposta(undefined, 404)
     if (salvo && !this.#drive) this.#drive = await this.#conectar(cred.chave, await recuperar(cred.chave, salvo, 'google'))
-    const lugares = { temporario: new Gaveta(this.ctx.storage, TEMPORARIO), drive: this.#drive }
-    const biblioteca = new Biblioteca({ lugares, padrao: this.#drive ? 'drive' : 'temporario', kv: this.kv, avisar: this.#avisar })
+    const lugares = { temporario: new Gaveta(this.ctx.storage, TEMPORARIO), drive: this.#drive,
+      conta: conta && gavetaRemota(this.ctx.exports.ContaFluxos.getByName(conta.id)) }
+    const padrao = lugares.drive ? 'drive' : lugares.conta ? 'conta' : 'temporario'
+    const biblioteca = new Biblioteca({ lugares, padrao, kv: this.kv, avisar: this.#avisar })
     return biblioteca.atender(pathname, metodo, dados, req.headers.get('x-origem'), cred.mcp)
   }
+}
+
+// Itens permanentes de uma conta, com o mesmo formato em blocos dos rascunhos.
+export class ContaFluxos extends DurableObject {
+  #gaveta = new Gaveta(this.ctx.storage, CONTA)
+  executar(metodo, args) { return atenderGaveta(this.#gaveta, metodo, args) }
 }

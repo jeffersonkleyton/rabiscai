@@ -104,10 +104,10 @@ export const api: Connect.NextHandleFunction = async (req, res, next) => {
         e.login = await autorizar(origemApp, hash);
         return responder(res, 200, { url: e.login.url });
       }
-      if (id === 'sair') {
-        await e.enfileirar(async () => e.sair());
-        return responder(res, 204);
-      }
+    }
+    if (grupo === 'conta' && id === 'sair' && metodo === 'POST') {
+      await e.enfileirar(async () => e.sair());
+      return responder(res, 204);
     }
     if (grupo === 'biblioteca' && metodo === 'GET') {
       return responder(res, 200, await e.enfileirar(() => e.listar()));

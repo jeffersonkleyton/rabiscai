@@ -17,7 +17,10 @@ export default defineConfig({
       GOOGLE_CLIENT_ID: bindings.secret(),
       GOOGLE_CLIENT_SECRET: bindings.secret(),
     },
-    exports: { SessaoFluxos: exports.durableObject({ storage: 'sqlite' }) },
+    exports: {
+      SessaoFluxos: exports.durableObject({ storage: 'sqlite' }),
+      ContaFluxos: exports.durableObject({ storage: 'sqlite' }),
+    },
     // Não registrar URLs de OAuth e dados pessoais em logs automáticos.
     observability: {
       enabled: true,

@@ -6,10 +6,11 @@ import { resposta } from './seguranca.mjs'
 
 const conflito = () => new Falha(409, 'O fluxo mudou em outra tela. Baixe suas alterações antes de reabrir.')
 const SILENCIO = {
+  conta: 'Sua conta não respondeu. Atualize a lista para tentar de novo.',
   drive: 'O Drive não respondeu. Atualize a lista para tentar de novo.',
 }
 // A ordem da busca por um ID: o que vive na sessão primeiro, o Drive por último.
-const ORDEM = ['temporario', 'drive']
+const ORDEM = ['temporario', 'conta', 'drive']
 
 // Um roteador sobre os lugares da sessão. Todos respondem à mesma interface do adaptador do Drive.
 export class Biblioteca {

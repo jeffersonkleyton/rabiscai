@@ -10,6 +10,12 @@ export const TEMPORARIO = {
   cheia: 'Baixe ou descarte um dos seus rascunhos para liberar espaço.',
   muitasPastas: 'Limite de pastas temporárias atingido.',
 }
+export const CONTA = {
+  lugar: 'conta', itens: 500, bytes: 100 * MB, pastas: 200,
+  cheia: 'Sua conta está cheia. Apague algum item para liberar espaço.',
+  muitasPastas: 'Limite de pastas da conta atingido.',
+}
+
 export const ausente = () => new Falha(404, 'Quadro ou pasta indisponível nesta sessão.')
 const conflito = () => new Falha(409, 'O fluxo mudou em outra tela. Baixe suas alterações antes de reabrir.')
 
@@ -87,4 +93,26 @@ export class Gaveta {
     if (this.#valores('resumo:').some(m => m.dados.pastaId === id)) throw new Falha(409, 'Mova os quadros antes de remover a pasta.')
     this.kv.delete('pasta:' + id)
   }
+}
+
+const METODOS = ['listar', 'tem', 'temPasta', 'ler', 'apagar', 'gravar', 'criarPasta', 'alterarPasta']
+
+// Erros perdem campos próprios na chamada entre objetos. Status e mensagem viajam no resultado.
+export function atenderGaveta(gaveta, metodo, args) {
+  if (!METODOS.includes(metodo)) throw new Error('Método indisponível.')
+  try {
+    return { ok: gaveta[metodo](...args) }
+  } catch (erro) {
+    if (erro instanceof Falha) return { falha: { status: erro.status, mensagem: erro.message } }
+    throw erro
+  }
+}
+
+export function gavetaRemota(stub) {
+  const chamar = async (metodo, args) => {
+    const r = await stub.executar(metodo, args)
+    if (r.falha) throw new Falha(r.falha.status, r.falha.mensagem)
+    return r.ok
+  }
+  return Object.fromEntries(METODOS.map(m => [m, (...args) => chamar(m, args)]))
 }
