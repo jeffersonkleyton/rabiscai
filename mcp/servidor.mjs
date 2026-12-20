@@ -5,7 +5,8 @@ import * as z from 'zod';
 import { buscarIcones, categorias, colecoes } from '../src/simbolos/busca.ts';
 import { iconeValido } from '../src/simbolos/validar.ts';
 import { LIMITES_MAPA, montarMapa } from '../src/operacoes.ts';
-import { TIPOS_QUADRO, TIPO_IDS } from '../src/tipos.ts';
+import { TIPOS_DESENHO, TIPOS_QUADRO, ehDocumento } from '../src/tipos.ts';
+import { blocosParaMarkdown, markdownParaBlocos } from '../src/markdown.ts';
 
 const capivara = process.argv.includes('--capivara');
 const site = 'https://fluxos.prismapps.com.br';
@@ -61,6 +62,11 @@ async function chamar(caminho, init = {}) {
 }
 
 const quadroId = z.string().regex(/^[a-z0-9-]{1,64}$/);
+const docId = quadroId.describe('ID do documento');
+const ehDoc = (q) => ehDocumento(q.tipo);
+// A pasta da equipe não tem revisão; a data da última gravação faz esse papel.
+const revisaoDe = (q) => q.versao ?? q.atualizadoEm;
+const naoEhDoc = (q) => Error(`"${q.nome}" é um documento. Use ler_documento para ler e editar_documento para mudar.`);
 const enviar = (id, operacoes) =>
   chamar(`/api/quadros/${quadroId.parse(id)}/operacoes`, { method: 'POST', body: JSON.stringify({ operacoes }) });
 
@@ -155,11 +161,13 @@ const ramo = z.object({
   get filhos() { return z.array(ramo).max(LIMITES_MAPA.formas).optional(); },
 });
 
-const escolha = 'O Rabiscaí tem dois tipos de quadro. Fluxograma (montar_fluxo): etapas em ordem, decisões, processos, sistemas, quem faz o quê. ' +
+const escolha = 'O Rabiscaí guarda três tipos de item. Fluxograma (montar_fluxo): etapas em ordem, decisões, processos, sistemas, quem faz o quê. ' +
   'Mapa mental (montar_mapa): um tema central que se abre em ideias e subtópicos, sem ordem nem condições, como brainstorm, resumo de um assunto, plano de estudo ou pauta. ' +
-  'Se há sequência ou decisão, use fluxograma. Para mexer num mapa existente use aplicar (criar_forma com ligar_de e depois organizar).';
-const servidor = new McpServer({ name: 'fluxos', version: '0.5.0' }, {
-  instructions: escolha + (capivara ? ' Ao desenhar, use criar_quadro e montar_fluxo ou montar_mapa. Mostre o quadro com mostrar_quadro ao concluir, inclusive depois de uma aprovação. Os quadros ficam na pasta da equipe. A referência entre colchetes é do painel, não a copie para o chat.' : ''),
+  'Documento (criar_documento): texto corrido para ler, como notas de reunião, ata, especificação, roteiro, checklist ou um resumo com tabelas. ' +
+  'Se há sequência ou decisão, use fluxograma. Se a ideia é ver o assunto de relance, mapa mental. Se é para ler ou guardar texto, documento. ' +
+  'Para mexer num mapa existente use aplicar (criar_forma com ligar_de e depois organizar). Documentos se leem e se escrevem em Markdown com ler_documento e editar_documento.';
+const servidor = new McpServer({ name: 'fluxos', version: '0.6.0' }, {
+  instructions: escolha + (capivara ? ' Ao desenhar, use criar_quadro e montar_fluxo ou montar_mapa. Mostre o quadro com mostrar_quadro ao concluir, inclusive depois de uma aprovação. Os quadros ficam na pasta da equipe. A referência entre colchetes é do painel, não a copie para o chat. O painel não mostra documentos: resuma o documento no chat.' : ''),
 });
 
 servidor.registerTool('buscar_icones', {
@@ -200,15 +208,17 @@ servidor.registerTool(
   seguro(async ({ quadro_id }) => {
     const id = quadro_id ?? (await chamar('/api/aberto')).quadroId;
     if (!id) return texto('Nenhum quadro aberto na tela. Use listar_quadros.');
-    return texto(descrever(await chamar(`/api/quadros/${id}`)));
+    const q = await chamar(`/api/quadros/${id}`);
+    if (ehDoc(q)) throw naoEhDoc(q);
+    return texto(descrever(q));
   }),
 );
 
 servidor.registerTool(
   'criar_quadro',
   {
-    description: 'Cria um quadro vazio e, por padrão, abre na tela. tipo mapa cria um mapa mental; o padrão é fluxograma.' + concluir,
-    inputSchema: { nome: z.string(), abrir: z.boolean().optional(), pasta_id: quadroId.optional(), tipo: z.enum(TIPO_IDS).optional() },
+    description: 'Cria um quadro de desenho vazio e, por padrão, abre na tela. tipo mapa cria um mapa mental; o padrão é fluxograma. Para notas e texto, use criar_documento.' + concluir,
+    inputSchema: { nome: z.string(), abrir: z.boolean().optional(), pasta_id: quadroId.optional(), tipo: z.enum(TIPOS_DESENHO).optional() },
   },
   seguro(async ({ nome, abrir, pasta_id, tipo }) => {
     const q = await chamar('/api/quadros', { method: 'POST', body: JSON.stringify({ nome, tipo, abrir: abrir ?? true, pastaId: pasta_id }) });
@@ -217,7 +227,9 @@ servidor.registerTool(
 );
 
 servidor.registerTool('mostrar_quadro', {
-  description: 'Mostra o fluxo no painel ao lado da conversa. Use ao terminar de montar ou editar um fluxo e quando pedirem para vê-lo.',
+  description: capivara
+    ? 'Mostra o fluxo ou mapa mental no painel ao lado da conversa. Use ao terminar de montar ou editar e quando pedirem para vê-lo. Documentos não aparecem no painel.'
+    : 'Abre um quadro ou documento na tela do Rabiscaí. Use ao terminar e quando pedirem para vê-lo.',
   annotations: { readOnlyHint: true },
   inputSchema: { quadro_id: quadroId },
 }, seguro(async ({ quadro_id }) => {
@@ -282,7 +294,9 @@ servidor.registerTool(
     },
   },
   seguro(async ({ quadro_id, centro, ramos }) => {
-    const atuais = quadro_id ? (await chamar(`/api/quadros/${quadroId.parse(quadro_id)}`)).nodes.map((n) => n.id) : [];
+    const atual = quadro_id && await chamar(`/api/quadros/${quadroId.parse(quadro_id)}`);
+    if (atual && ehDoc(atual)) throw naoEhDoc(atual);
+    const atuais = atual ? atual.nodes.map((n) => n.id) : [];
     const operacoes = montarMapa(centro, ramos, atuais);
     const id = quadro_id ?? (await chamar('/api/quadros', { method: 'POST', body: JSON.stringify({ nome: centro, tipo: 'mapa', abrir: true }) })).id;
     const r = await enviar(id, operacoes);
@@ -310,5 +324,62 @@ servidor.registerTool(
     texto(resumoDeMudanca(await enviar(quadro_id, [{ tipo: 'organizar', direcao: direcao ?? 'baixo' }]))),
   ),
 );
+
+const markdownAceito = 'Markdown: # a ### para títulos, listas com - ou 1., tarefas com - [ ] e - [x], > citação, ``` para código, --- divisor, ' +
+  'tabelas com |, ![legenda](https://...) para imagem e <details><summary>título</summary> ... </details> para um bloco que abre e fecha. ' +
+  'Negrito **assim**, itálico _assim_, ~~riscado~~, <u>sublinhado</u>, `código` e [links](https://...).';
+const mudouAntes = 'O documento mudou depois da sua leitura (outra tela ou outro agente). Use ler_documento de novo e refaça a edição sobre a versão nova.';
+
+async function lerDocumento(id) {
+  const q = await chamar(`/api/quadros/${docId.parse(id)}`);
+  if (!ehDoc(q)) throw Error(`"${q.nome}" é um ${TIPOS_QUADRO[q.tipo ?? 'fluxo'].nome}. Use ler_quadro.`);
+  return q;
+}
+
+servidor.registerTool('criar_documento', {
+  description: 'Cria um documento (página de notas) e abre na tela. O conteúdo vem em Markdown. ' + markdownAceito,
+  inputSchema: { nome: z.string().min(1).max(180), markdown: z.string().max(1_000_000).optional(), pasta_id: quadroId.optional() },
+}, seguro(async ({ nome, markdown, pasta_id }) => {
+  const blocos = markdown ? markdownParaBlocos(markdown) : [];
+  const q = await chamar('/api/quadros', { method: 'POST', body: JSON.stringify({ nome, tipo: 'doc', blocos, abrir: true, pastaId: pasta_id }) });
+  return texto(`Documento criado: ${q.id} ("${q.nome}") · ${q.armazenamento} · revisão ${revisaoDe(q)}`);
+}));
+
+servidor.registerTool('ler_documento', {
+  description: 'Lê um documento em Markdown, com a revisão atual. Sem quadro_id, lê o que está aberto na tela. Cores e alinhamento não aparecem no Markdown.',
+  annotations: { readOnlyHint: true },
+  inputSchema: { quadro_id: docId.optional() },
+}, seguro(async ({ quadro_id }) => {
+  const id = quadro_id ?? (await chamar('/api/aberto')).quadroId;
+  if (!id) return texto('Nenhum documento aberto na tela. Use listar_quadros.');
+  const q = await lerDocumento(id);
+  const corpo = blocosParaMarkdown(q.blocos ?? []);
+  return texto(`Documento "${q.nome}" (id ${q.id}) · revisão ${revisaoDe(q)}\n\n${corpo || '(vazio)'}`);
+}));
+
+servidor.registerTool('editar_documento', {
+  description: 'Muda o texto de um documento. modo acrescentar põe o Markdown no fim e preserva o que já existe. ' +
+    'modo substituir troca o documento inteiro e exige a revisão devolvida por ler_documento, para não apagar o que alguém escreveu depois da leitura. ' +
+    markdownAceito,
+  inputSchema: {
+    quadro_id: docId,
+    markdown: z.string().max(1_000_000),
+    modo: z.enum(['substituir', 'acrescentar']),
+    revisao: z.string().max(200).optional().describe('revisão lida em ler_documento; obrigatória para substituir'),
+  },
+}, seguro(async ({ quadro_id, markdown, modo, revisao }) => {
+  if (modo === 'substituir' && !revisao) throw Error('Para substituir, leia com ler_documento e envie a revisão devolvida.');
+  const q = await lerDocumento(quadro_id);
+  if (revisao && revisao !== revisaoDe(q)) throw Error(mudouAntes);
+  const novos = markdownParaBlocos(markdown);
+  const blocos = modo === 'acrescentar' ? [...(q.blocos ?? []), ...novos] : novos;
+  try {
+    const r = await chamar(`/api/quadros/${q.id}/blocos`, { method: 'POST', body: JSON.stringify({ blocos, versao: revisaoDe(q) }) });
+    return texto(`Documento atualizado: "${r.nome}" · ${novos.length} blocos ${modo === 'acrescentar' ? 'acrescentados' : 'no lugar do texto anterior'} · revisão ${revisaoDe(r)}`);
+  } catch (e) {
+    if (/mudou/.test(e.message)) throw Error(mudouAntes);
+    throw e;
+  }
+}));
 
 await servidor.connect(new StdioServerTransport());

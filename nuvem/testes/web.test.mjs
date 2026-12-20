@@ -65,6 +65,7 @@ test('Restringe origem, métodos e acesso aos recursos exclusivos do Mac', async
   const cookie = await iniciar()
   for (const path of ['ia', 'google/configurar', 'painel']) assert.equal((await chamar(path, cookie, {})).status, 404)
   assert.equal((await chamar('quadros/id/operacoes', cookie, {})).status, 403)
+  assert.equal((await chamar('quadros/id/blocos', cookie, {})).status, 403)
   assert.equal((await chamar('quadros', cookie, {}, { origin: 'https://outro.example.test' })).status, 403)
   assert.equal((await chamar('quadros', cookie, {}, { 'content-type': 'text/plain' })).status, 415)
   assert.equal((await chamar('biblioteca', cookie, null, { 'x-fluxos-sessao': 'local' })).status, 403)
@@ -229,7 +230,7 @@ test('MCP publica pelo WebSocket após salvar, permite rotação e bloqueia revo
   } finally { ws.close() }
 })
 
-test('As doze ferramentas do conector MCP funcionam com a sessão web autorizada', { timeout: 15000 }, async () => {
+test('As quinze ferramentas do conector MCP funcionam com a sessão web autorizada', { timeout: 15000 }, async () => {
   const { createServer } = await import('node:http')
   const { once } = await import('node:events')
   const { Client } = await import('@modelcontextprotocol/sdk/client/index.js')
@@ -260,7 +261,7 @@ test('As doze ferramentas do conector MCP funcionam com a sessão web autorizada
       command: process.execPath, args: ['--import', './testes/mcp-ponte.mjs', '../mcp/servidor.mjs'],
       env: { PONTE_FLUXOS: 'http://127.0.0.1:' + ponte.address().port, FLUXOS_URL: site, FLUXOS_MCP_TOKEN: token },
     }))
-    assert.equal((await cliente.listTools()).tools.length, 12)
+    assert.equal((await cliente.listTools()).tools.length, 15)
     const busca = JSON.parse(await rodar('buscar_icones', { termo: 'enxame', limite: 2 }))
     assert.equal(busca.icones[0].id, 'swarm')
     assert.equal(busca.icones.length, 2)
@@ -290,6 +291,34 @@ test('As doze ferramentas do conector MCP funcionam com a sessão web autorizada
     assert.equal(mapa.tipo, 'mapa')
     assert.deepEqual(mapa.nodes.map(n => n.data.cor), ['branco', 'azul', 'azul', 'verde'])
     assert.match(await rodar('listar_quadros'), /Curso \| mapa mental \| drive/)
+
+    // Documento: o agente escreve Markdown, a tela recebe blocos, e a revisão protege a edição.
+    const docId = /Documento criado: ([a-z0-9-]+)/.exec(await rodar('criar_documento', {
+      nome: 'Ata', markdown: '## Decisões\n\n- [x] Lançar na sexta\n- [ ] Gravar aula 2\n\n| Aula | Status |\n| --- | --- |\n| 1 | pronta |' }))[1]
+    const doc = (await chamar('quadros/' + docId, cookie)).corpo
+    assert.equal(doc.tipo, 'doc')
+    assert.deepEqual(doc.nodes, [])
+    assert.deepEqual(doc.blocos.map(b => b.type), ['heading', 'checkListItem', 'checkListItem', 'table'])
+    assert.match(await rodar('listar_quadros'), /Ata \| documento \| drive/)
+    const lido = await rodar('ler_documento', { quadro_id: docId })
+    assert.match(lido, /## Decisões\n\n- \[x\] Lançar na sexta\n- \[ \] Gravar aula 2/)
+    const revisao = /revisão (\S+)/.exec(lido)[1]
+    await rodar('editar_documento', { quadro_id: docId, markdown: 'Próxima reunião na segunda.', modo: 'acrescentar' })
+    const velho = await cliente.callTool({ name: 'editar_documento', arguments: { quadro_id: docId, markdown: '# Outro', modo: 'substituir', revisao } })
+    assert.equal(velho.isError, true)
+    assert.match(velho.content[0].text, /ler_documento/)
+    const recusaDoc = await cliente.callTool({ name: 'ler_quadro', arguments: { quadro_id: docId } })
+    assert.match(recusaDoc.content[0].text, /é um documento/)
+    const salvo = (await chamar('quadros/' + docId, cookie)).corpo
+    assert.equal(salvo.blocos.at(-1).content[0].text, 'Próxima reunião na segunda.')
+    // A tela salva blocos pelo PUT normal e lê de volta igual; um fluxograma não aceita blocos.
+    const blocos = [...salvo.blocos, { id: 'novo', type: 'quote', props: { textColor: 'purple' }, content: [{ type: 'text', text: 'Citação', styles: { bold: true } }], children: [] }]
+    assert.equal((await chamar('quadros/' + docId, cookie, { ...salvo, blocos }, {}, 'PUT')).status, 200)
+    assert.deepEqual((await chamar('quadros/' + docId, cookie)).corpo.blocos.at(-1), blocos.at(-1))
+    const atual = (await chamar('quadros/' + docId, cookie)).corpo
+    assert.equal((await chamar('quadros/' + docId, cookie, { ...atual, blocos: [{ type: 'script' }] }, {}, 'PUT')).status, 400)
+    const fluxoAtual = (await chamar('quadros/' + quadro_id, cookie)).corpo
+    assert.equal((await chamar('quadros/' + quadro_id, cookie, { ...fluxoAtual, blocos }, {}, 'PUT')).status, 400)
     await chamar('mcp', cookie, null, {}, 'DELETE')
     const recusado = await cliente.callTool({ name: 'listar_quadros', arguments: {} })
     assert.equal(recusado.isError, true)

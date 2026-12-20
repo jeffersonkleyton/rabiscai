@@ -9,6 +9,9 @@
     "start": "vite preview"
   },
   "dependencies": {
+    "@blocknote/ariakit": "0.57.1",
+    "@blocknote/core": "0.57.1",
+    "@blocknote/react": "0.57.1",
     "@dagrejs/dagre": "^3.1.5",
     "@fontsource-variable/dm-sans": "^5.3.1",
     "@fontsource/kalam": "^5.3.1",
